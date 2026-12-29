@@ -1,0 +1,483 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://windisklens.local/schemas/report.schema.json",
+  "title": "WinDiskLens Report v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "engineVersion",
+    "ruleVersion",
+    "run",
+    "volume",
+    "reconciliation",
+    "coverage",
+    "categories",
+    "directories",
+    "applications",
+    "systemFacts",
+    "files",
+    "residuals",
+    "recommendations",
+    "issuesSummary"
+  ],
+  "$defs": {
+    "nonNegativeByteString": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "nullableNonNegativeByteString": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]+$"
+    },
+    "nullableSignedByteString": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+$"
+    },
+    "categoryCode": {
+      "type": "string",
+      "enum": ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"]
+    },
+    "riskLevel": {
+      "type": "string",
+      "enum": ["low", "medium", "high", "protected", "unknown"]
+    },
+    "sourceStatus": {
+      "type": "string",
+      "enum": ["ok", "partial", "denied", "unavailable", "notRequested"]
+    },
+    "volumeSnapshot": {
+      "type": "object",
+      "required": ["timestampUtc", "source", "capacityBytes", "freeBytes", "availableBytes"],
+      "properties": {
+        "timestampUtc": { "type": "string" },
+        "source": { "type": "string" },
+        "volumeSerial": { "type": ["string", "null"] },
+        "fileSystem": { "type": ["string", "null"] },
+        "capacityBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+        "freeBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+        "availableBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+        "quotaLimited": { "type": "boolean" },
+        "warnings": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  },
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "engineVersion": { "type": "string", "minLength": 1 },
+    "ruleVersion": { "type": "string", "minLength": 1 },
+    "run": {
+      "type": "object",
+      "required": [
+        "runId",
+        "mode",
+        "status",
+        "exitCode",
+        "isDemo",
+        "privilege",
+        "targetVolume",
+        "startedAtUtc",
+        "finishedAtUtc",
+        "localOffset",
+        "platform",
+        "engineVersion",
+        "ruleVersion"
+      ],
+      "properties": {
+        "runId": { "type": "string", "minLength": 1 },
+        "mode": { "type": "string", "enum": ["live", "fixture"] },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "partial", "cancelled", "preflightFailed", "failed"]
+        },
+        "exitCode": { "type": "integer", "enum": [0, 2, 3, 4, 5] },
+        "isDemo": { "type": "boolean" },
+        "privilege": { "type": "string", "enum": ["standard", "elevated", "simulated"] },
+        "targetVolume": { "type": "string" },
+        "startedAtUtc": { "type": "string" },
+        "finishedAtUtc": { "type": "string" },
+        "localOffset": { "type": "string" },
+        "platform": { "type": "string" },
+        "engineVersion": { "type": "string" },
+        "ruleVersion": { "type": "string" },
+        "warnings": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "volume": {
+      "type": "object",
+      "required": ["driveLetter", "volumeSerial", "fileSystem", "methodology", "quotaAffected", "start", "end"],
+      "properties": {
+        "driveLetter": { "type": "string" },
+        "volumeSerial": { "type": ["string", "null"] },
+        "fileSystem": { "type": ["string", "null"] },
+        "methodology": { "type": "string" },
+        "quotaAffected": { "type": "boolean" },
+        "start": { "$ref": "#/$defs/volumeSnapshot" },
+        "end": { "$ref": "#/$defs/volumeSnapshot" }
+      }
+    },
+    "reconciliation": {
+      "type": "object",
+      "required": [
+        "capacityBytes",
+        "freeBytes",
+        "availableBytes",
+        "usedBytes",
+        "usedPercent",
+        "accountedBytes",
+        "differenceBytes",
+        "changeBytes",
+        "unknownPurposeBytes",
+        "sharedBytes",
+        "negativeDifference",
+        "warnings"
+      ],
+      "properties": {
+        "capacityBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+        "freeBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+        "availableBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+        "usedBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+        "usedPercent": { "type": ["number", "null"] },
+        "accountedBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+        "differenceBytes": { "$ref": "#/$defs/nullableSignedByteString" },
+        "changeBytes": { "$ref": "#/$defs/nullableSignedByteString" },
+        "unknownPurposeBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+        "sharedBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+        "negativeDifference": { "type": "boolean" },
+        "warnings": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": [
+        "sources",
+        "scannedPaths",
+        "uniqueObjects",
+        "directoriesScanned",
+        "skippedDirectories",
+        "unmeasurableObjects",
+        "issueCount",
+        "truncated",
+        "thresholds"
+      ],
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "status", "scope"],
+            "properties": {
+              "name": { "type": "string" },
+              "status": { "$ref": "#/$defs/sourceStatus" },
+              "scope": { "type": "string" },
+              "detail": { "type": "string" }
+            }
+          }
+        },
+        "scannedPaths": { "type": "integer", "minimum": 0 },
+        "uniqueObjects": { "type": "integer", "minimum": 0 },
+        "directoriesScanned": { "type": "integer", "minimum": 0 },
+        "skippedDirectories": { "type": "integer", "minimum": 0 },
+        "unmeasurableObjects": { "type": "integer", "minimum": 0 },
+        "issueCount": { "type": "integer", "minimum": 0 },
+        "truncated": { "type": "boolean" },
+        "truncationNotes": { "type": "array", "items": { "type": "string" } },
+        "exportLimits": {
+          "type": "object",
+          "properties": {
+            "topAllocatedFiles": { "type": "integer" },
+            "topLogicalFiles": { "type": "integer" },
+            "perDirectoryTopFiles": { "type": "integer" },
+            "topDirectories": { "type": "integer" }
+          }
+        },
+        "thresholds": {
+          "type": "object",
+          "required": ["gte100MiB", "gte500MiB", "gte1GiB"],
+          "properties": {
+            "gte100MiB": {
+              "type": "object",
+              "required": ["count", "allocatedBytes"],
+              "properties": {
+                "count": { "type": "integer", "minimum": 0 },
+                "allocatedBytes": { "$ref": "#/$defs/nonNegativeByteString" }
+              }
+            },
+            "gte500MiB": {
+              "type": "object",
+              "required": ["count", "allocatedBytes"],
+              "properties": {
+                "count": { "type": "integer", "minimum": 0 },
+                "allocatedBytes": { "$ref": "#/$defs/nonNegativeByteString" }
+              }
+            },
+            "gte1GiB": {
+              "type": "object",
+              "required": ["count", "allocatedBytes"],
+              "properties": {
+                "count": { "type": "integer", "minimum": 0 },
+                "allocatedBytes": { "$ref": "#/$defs/nonNegativeByteString" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "categories": {
+      "type": "array",
+      "minItems": 12,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "required": ["code", "name", "uniqueObjectCount", "allocatedBytes", "boundary"],
+        "properties": {
+          "code": { "$ref": "#/$defs/categoryCode" },
+          "name": { "type": "string" },
+          "uniqueObjectCount": { "type": "integer", "minimum": 0 },
+          "allocatedBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "boundary": { "type": "string" }
+        }
+      }
+    },
+    "directories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "parentId",
+          "name",
+          "path",
+          "depth",
+          "isVirtualShared",
+          "exclusiveBytes",
+          "sharedRefBytes",
+          "fileCount",
+          "errorCount",
+          "coverageStatus"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "parentId": { "type": ["string", "null"] },
+          "name": { "type": "string" },
+          "path": { "type": "string" },
+          "depth": { "type": "integer", "minimum": 0 },
+          "isVirtualShared": { "type": "boolean" },
+          "exclusiveBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "sharedRefBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "fileCount": { "type": "integer", "minimum": 0 },
+          "errorCount": { "type": "integer", "minimum": 0 },
+          "coverageStatus": { "type": "string" },
+          "topFileIds": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "applications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "productKey",
+          "name",
+          "version",
+          "userScope",
+          "installBytes",
+          "dataBytes",
+          "cacheBytes",
+          "logBytes",
+          "otherBytes",
+          "totalBytes",
+          "evidence",
+          "paths"
+        ],
+        "properties": {
+          "productKey": { "type": "string" },
+          "name": { "type": "string" },
+          "version": { "type": ["string", "null"] },
+          "userScope": { "type": "string" },
+          "installBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "dataBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "cacheBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "logBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "otherBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "totalBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "evidence": { "type": "array", "items": { "type": "string" } },
+          "paths": { "type": "array", "items": { "type": "string" } },
+          "isSpecialBucket": { "type": "boolean" }
+        }
+      }
+    },
+    "systemFacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "source", "timestampUtc", "status", "bytes", "includedInMainLedger", "note"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "source": { "type": "string" },
+          "timestampUtc": { "type": "string" },
+          "status": { "$ref": "#/$defs/sourceStatus" },
+          "bytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+          "includedInMainLedger": { "type": "boolean" },
+          "note": { "type": "string" },
+          "manualPath": { "type": "string" }
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "objectKey",
+          "path",
+          "name",
+          "extension",
+          "directoryId",
+          "allocatedBytes",
+          "logicalBytes",
+          "allocationSource",
+          "category",
+          "productKey",
+          "tags",
+          "risk",
+          "evidenceIds",
+          "lists"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "objectKey": { "type": ["string", "null"] },
+          "path": { "type": "string" },
+          "name": { "type": "string" },
+          "extension": { "type": "string" },
+          "directoryId": { "type": ["string", "null"] },
+          "allocatedBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+          "logicalBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+          "allocationSource": { "type": "string" },
+          "category": { "$ref": "#/$defs/categoryCode" },
+          "productKey": { "type": ["string", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "risk": { "$ref": "#/$defs/riskLevel" },
+          "evidenceIds": { "type": "array", "items": { "type": "string" } },
+          "lists": { "type": "array", "items": { "type": "string" } },
+          "linkCount": { "type": "integer", "minimum": 1 },
+          "observedPaths": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "residuals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "productKey",
+          "productName",
+          "version",
+          "userScope",
+          "directoryId",
+          "directoryPath",
+          "allocatedBytes",
+          "status",
+          "risk",
+          "category",
+          "support",
+          "against",
+          "missing",
+          "ruleId"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "productKey": { "type": "string" },
+          "productName": { "type": "string" },
+          "version": { "type": ["string", "null"] },
+          "userScope": { "type": "string" },
+          "directoryId": { "type": "string" },
+          "directoryPath": { "type": "string" },
+          "allocatedBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "status": {
+            "type": "string",
+            "enum": ["activeOrReferenced", "insufficient", "high", "medium", "low", "none"]
+          },
+          "risk": { "$ref": "#/$defs/riskLevel" },
+          "category": { "$ref": "#/$defs/categoryCode" },
+          "support": { "type": "array", "items": { "type": "string" } },
+          "against": { "type": "array", "items": { "type": "string" } },
+          "missing": { "type": "array", "items": { "type": "string" } },
+          "ruleId": { "type": "string" },
+          "retainNotice": { "type": "string" }
+        }
+      }
+    },
+    "recommendations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "scopeRef",
+          "risk",
+          "candidateBytes",
+          "upperBoundBytes",
+          "evidence",
+          "impact",
+          "uncertainty",
+          "manualStep",
+          "objectKeys"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "scopeRef": { "type": "string" },
+          "directoryId": { "type": ["string", "null"] },
+          "productKey": { "type": ["string", "null"] },
+          "risk": { "$ref": "#/$defs/riskLevel" },
+          "candidateBytes": { "$ref": "#/$defs/nonNegativeByteString" },
+          "upperBoundBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+          "evidence": { "type": "array", "items": { "type": "string" } },
+          "impact": { "type": "string" },
+          "uncertainty": { "type": "string" },
+          "manualStep": { "type": "string" },
+          "objectKeys": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "recommendationSummary": {
+      "type": "object",
+      "properties": {
+        "unionDedupAvailable": { "type": "boolean" },
+        "lowRiskUpperBoundBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+        "allEstimableUpperBoundBytes": { "$ref": "#/$defs/nullableNonNegativeByteString" },
+        "disabledReason": { "type": ["string", "null"] }
+      }
+    },
+    "issuesSummary": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["stage", "reason", "errorCode", "count", "truncated", "samples"],
+        "properties": {
+          "stage": { "type": "string" },
+          "reason": { "type": "string" },
+          "errorCode": { "type": ["string", "integer", "null"] },
+          "count": { "type": "integer", "minimum": 0 },
+          "truncated": { "type": "boolean" },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["path", "message"],
+              "properties": {
+                "path": { "type": "string" },
+                "message": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

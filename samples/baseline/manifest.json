@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0.0",
+  "runId": "20261229-090000-base01",
+  "engineVersion": "1.0.0",
+  "ruleVersion": "2026.12.29.1",
+  "mode": "fixture",
+  "status": "completed",
+  "exitCode": 0,
+  "complete": true,
+  "artifacts": {
+    "reportHtml": "index.html",
+    "reportJson": "report.json",
+    "issuesLog": "issues.jsonl"
+  }
+}

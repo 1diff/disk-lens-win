@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+  <title>WinDiskLens — C 盘空间分析报告</title>
+  <style>
+:root {
+  --bg-canvas: #f5f5f7;
+  --bg-surface: #ffffff;
+  --bg-sidebar: rgba(246, 246, 249, 0.88);
+  --bg-subtle: #f2f2f7;
+  --bg-hover: rgba(0, 122, 255, 0.055);
+  --ink-primary: #1d1d1f;
+  --ink-secondary: #6e6e73;
+  --ink-tertiary: #86868b;
+  --hairline: rgba(60, 60, 67, 0.09);
+  --hairline-strong: rgba(60, 60, 67, 0.16);
+  --accent: #007aff;
+  --accent-hover: #0066d6;
+  --accent-soft: rgba(0, 122, 255, 0.12);
+  --accent-ring: rgba(0, 122, 255, 0.22);
+  --risk-low: #1e8235;
+  --risk-low-bg: rgba(52, 199, 89, 0.14);
+  --risk-medium: #b25000;
+  --risk-medium-bg: rgba(255, 149, 0, 0.15);
+  --risk-high: #d70015;
+  --risk-high-bg: rgba(255, 59, 48, 0.12);
+  --risk-protected: #515154;
+  --risk-protected-bg: rgba(142, 142, 147, 0.15);
+  --risk-unknown: #636366;
+  --risk-unknown-bg: rgba(142, 142, 147, 0.11);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.035);
+  --radius-card: 18px;
+  --radius-sm: 11px;
+  --radius-pill: 999px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  padding: 22px 14px 18px;
+  background: var(--bg-sidebar);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 2px 8px 6px;
+}
+
+.brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(155deg, #329bff 0%, #007aff 100%);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(0, 122, 255, 0.28);
+}
+
+.brand-title {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.brand-sub {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.demo-banner {
+  background: rgba(255, 149, 0, 0.12);
+  color: var(--risk-medium);
+  border: 1px solid rgba(255, 149, 0, 0.24);
+  border-radius: var(--radius-sm);
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.nav-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 9px 12px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.nav-btn:hover {
+  background: var(--bg-hover);
+}
+
+.nav-btn[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-weight: 600;
+}
+
+.nav-btn-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.nav-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.78;
+}
+
+.nav-btn[aria-selected="true"] .nav-icon {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.nav-count {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-tertiary);
+  background: rgba(60, 60, 67, 0.06);
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.nav-btn[aria-selected="true"] .nav-count {
+  background: rgba(0, 122, 255, 0.14);
+  color: var(--accent-hover);
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding: 12px 8px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.readonly-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--risk-low-bg);
+  color: var(--risk-low);
+  font-size: 11.5px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.unit-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}
+
+.main-stage {
+  padding: 24px 32px 48px;
+  max-width: 1320px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.page-heading {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  color: var(--ink-primary);
+}
+
+.meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--hairline);
+  font-size: 12px;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.meta-pill strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.status-completed .status-dot { background: #34c759; }
+.status-partial .status-dot { background: #ff9500; }
+.status-cancelled .status-dot, .status-failed .status-dot { background: #ff3b30; }
+
+.alerts-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.alert-card {
+  background: rgba(0, 122, 255, 0.07);
+  border: 1px solid rgba(0, 122, 255, 0.16);
+  color: #004ea8;
+  border-radius: var(--radius-sm);
+  padding: 11px 14px;
+  font-size: 13px;
+}
+
+.alert-card.warn {
+  background: rgba(255, 149, 0, 0.1);
+  border-color: rgba(255, 149, 0, 0.24);
+  color: #8f4100;
+}
+
+.alert-card.danger {
+  background: rgba(255, 59, 48, 0.09);
+  border-color: rgba(255, 59, 48, 0.24);
+  color: #a80010;
+}
+
+.view-root {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-card);
+}
+
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+}
+
+.card-sub {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 12px;
+}
+
+.kpi-tile {
+  background: var(--bg-surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-card);
+}
+
+.kpi-label {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin-bottom: 6px;
+}
+
+.kpi-value {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.kpi-foot {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ink-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native macOS System Settings -> Storage Bar */
+.storage-bar-wrap {
+  margin: 10px 0 16px;
+}
+
+.storage-bar {
+  width: 100%;
+  height: 24px;
+  background: #e9e9ee;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.storage-seg {
+  height: 100%;
+  border-radius: 5px;
+  min-width: 4px;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.storage-seg:hover {
+  opacity: 0.85;
+}
+
+.storage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 12px;
+  font-size: 12.5px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  background: #ededf2;
+  border-radius: 10px;
+  gap: 2px;
+}
+
+.seg-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.seg-btn.active {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.09);
+}
+
+.search-input {
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  min-width: 240px;
+  outline: none;
+}
+
+.search-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--hairline-strong);
+  white-space: nowrap;
+}
+
+td {
+  padding: 10px;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+  font-size: 13px;
+}
+
+tr:last-child td {
+  border-bottom: none;
+}
+
+tr:hover td {
+  background: rgba(0, 122, 255, 0.025);
+}
+
+.num {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.path-cell {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-primary);
+  word-break: break-all;
+  max-width: 460px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.risk-low { color: var(--risk-low); background: var(--risk-low-bg); }
+.risk-medium { color: var(--risk-medium); background: var(--risk-medium-bg); }
+.risk-high { color: var(--risk-high); background: var(--risk-high-bg); }
+.risk-protected { color: var(--risk-protected); background: var(--risk-protected-bg); }
+.risk-unknown { color: var(--risk-unknown); background: var(--risk-unknown-bg); }
+
+.tag-chip {
+  display: inline-flex;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  margin: 2px 4px 2px 0;
+}
+
+.btn-ghost {
+  appearance: none;
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-surface);
+  color: var(--accent-hover);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.btn-ghost:hover {
+  background: var(--accent-soft);
+  border-color: rgba(0, 122, 255, 0.25);
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tree-toggle {
+  appearance: none;
+  border: none;
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.tree-toggle:hover {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+
+.detail-panel {
+  margin-top: 10px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  background: #f8f8fa;
+  border: 1px solid var(--hairline);
+  font-size: 12.5px;
+  color: var(--ink-primary);
+  line-height: 1.65;
+}
+
+.proportion-bar {
+  width: 88px;
+  height: 6px;
+  border-radius: 999px;
+  background: #e9e9ee;
+  overflow: hidden;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+.proportion-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  color: var(--ink-primary);
+  border: 1px solid var(--hairline-strong);
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+  z-index: 999;
+}
+
+@media (max-width: 960px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    position: static;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .main-stage {
+    padding: 18px 16px 36px;
+  }
+}
+
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="报告导航">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="2" y="4" width="24" height="20" rx="5" stroke="currentColor" stroke-width="2"/>
+            <path d="M2 16.5H26" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="20.5" cy="20.2" r="1.4" fill="currentColor"/>
+            <rect x="6" y="8.5" width="9" height="4" rx="2" fill="currentColor" opacity="0.85"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">WinDiskLens</div>
+          <div class="brand-sub">只读空间诊断</div>
+        </div>
+      </div>
+
+      <div id="demo-badge-slot"></div>
+
+      <nav class="nav-list" id="nav-list" role="tablist" aria-orientation="vertical"></nav>
+
+      <div class="sidebar-footer">
+        <div class="readonly-pill">仅分析 · 零修改</div>
+        <p class="unit-note">单位采用二进制标准：1 MiB = 1,048,576 字节，1 GiB = 1,073,741,824 字节。悬停任意容量数值可查看原始字节。</p>
+      </div>
+    </aside>
+
+    <main class="main-stage">
+      <header class="topbar" id="topbar"></header>
+      <div id="global-alerts" class="alerts-stack"></div>
+      <section id="view-root" class="view-root" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script id="windisklens-payload" type="text/plain">eyJzY2hlbWFWZXJzaW9uIjoiMS4wLjAiLCJlbmdpbmVWZXJzaW9uIjoiMS4wLjAiLCJydWxlVmVyc2lvbiI6IjIwMjYuMTIuMjkuMSIsInJ1biI6eyJydW5JZCI6IjIwMjYxMjI5LTA5MDAwMC1iYXNlMDEiLCJtb2RlIjoiZml4dHVyZSIsInN0YXR1cyI6ImNvbXBsZXRlZCIsImV4aXRDb2RlIjowLCJpc0RlbW8iOnRydWUsInByaXZpbGVnZSI6InNpbXVsYXRlZCIsInRhcmdldFZvbHVtZSI6IkM6XFwiLCJzdGFydGVkQXRVdGMiOiIyMDI2LTEyLTI5VDAxOjAwOjAwWiIsImZpbmlzaGVkQXRVdGMiOiIyMDI2LTEyLTI5VDAxOjAxOjEyWiIsImxvY2FsT2Zmc2V0IjoiKzA4OjAwIiwicGxhdGZvcm0iOiJXaW5kb3dzIDEwIDIySDIgKFNpbXVsYXRlZCBGaXh0dXJlKSIsImVuZ2luZVZlcnNpb24iOiIxLjAuMCIsInJ1bGVWZXJzaW9uIjoiMjAyNi4xMi4yOS4xIiwid2FybmluZ3MiOltdfSwidm9sdW1lIjp7ImRyaXZlTGV0dGVyIjoiQzoiLCJ2b2x1bWVTZXJpYWwiOiIwMDAwMDAwMEExQjJDM0Q0IiwiZmlsZVN5c3RlbSI6Ik5URlMiLCJtZXRob2RvbG9neSI6IldpbjMyX0xvZ2ljYWxEaXNrK0dldERpc2tGcmVlU3BhY2VFeFciLCJxdW90YUFmZmVjdGVkIjpmYWxzZSwic3RhcnQiOnsidGltZXN0YW1wVXRjIjoiMjAyNi0xMi0yOVQwMTowMDowMFoiLCJzb3VyY2UiOiJXaW4zMl9Mb2dpY2FsRGlzayIsInZvbHVtZVNlcmlhbCI6IjAwMDAwMDAwQTFCMkMzRDQiLCJmaWxlU3lzdGVtIjoiTlRGUyIsImNhcGFjaXR5Qnl0ZXMiOiIyNzQ4Nzc5MDY5NDQiLCJmcmVlQnl0ZXMiOiI4NTg5OTM0NTkyIiwiYXZhaWxhYmxlQnl0ZXMiOiI4NTg5OTM0NTkyIiwicXVvdGFMaW1pdGVkIjpmYWxzZSwid2FybmluZ3MiOltdfSwiZW5kIjp7InRpbWVzdGFtcFV0YyI6IjIwMjYtMTItMjlUMDE6MDE6MTJaIiwic291cmNlIjoiV2luMzJfTG9naWNhbERpc2siLCJ2b2x1bWVTZXJpYWwiOiIwMDAwMDAwMEExQjJDM0Q0IiwiZmlsZVN5c3RlbSI6Ik5URlMiLCJjYXBhY2l0eUJ5dGVzIjoiMjc0ODc3OTA2OTQ0IiwiZnJlZUJ5dGVzIjoiODU4OTkzNDU5MiIsImF2YWlsYWJsZUJ5dGVzIjoiODU4OTkzNDU5MiIsInF1b3RhTGltaXRlZCI6ZmFsc2UsIndhcm5pbmdzIjpbXX19LCJyZWNvbmNpbGlhdGlvbiI6eyJjYXBhY2l0eUJ5dGVzIjoiMjc0ODc3OTA2OTQ0IiwiZnJlZUJ5dGVzIjoiODU4OTkzNDU5MiIsImF2YWlsYWJsZUJ5dGVzIjoiODU4OTkzNDU5MiIsInVzZWRCeXRlcyI6IjI2NjI4Nzk3MjM1MiIsInVzZWRQZXJjZW50Ijo5Ni44OCwiYWNjb3VudGVkQnl0ZXMiOiIyNjE5OTMwMDUwNTYiLCJkaWZmZXJlbmNlQnl0ZXMiOiI0Mjk0OTY3Mjk2IiwiY2hhbmdlQnl0ZXMiOiIwIiwidW5rbm93blB1cnBvc2VCeXRlcyI6IjQyOTQ5NjcyOTYiLCJzaGFyZWRCeXRlcyI6IjIxNDc0ODM2NDgiLCJuZWdhdGl2ZURpZmZlcmVuY2UiOmZhbHNlLCJ3YXJuaW5ncyI6W119LCJjb3ZlcmFnZSI6eyJzb3VyY2VzIjpbeyJuYW1lIjoidW5pbnN0YWxsUmVnaXN0cnkiLCJzdGF0dXMiOiJvayIsInNjb3BlIjoibWFjaGluZStjdXJyZW50VXNlciIsImRldGFpbCI6IuaooeaLn+WujOaVtOmHh+mbhiJ9LHsibmFtZSI6ImFwcHhQYWNrYWdlcyIsInN0YXR1cyI6Im9rIiwic2NvcGUiOiJjdXJyZW50VXNlciIsImRldGFpbCI6IuaooeaLn+WujOaVtOmHh+mbhiJ9LHsibmFtZSI6ImFjdGl2aXRpZXMiLCJzdGF0dXMiOiJvayIsInNjb3BlIjoiY3VycmVudFVzZXIiLCJkZXRhaWwiOiLku4Xph4fpm4bmmKDlg4/ot6/lvoQifV0sInNjYW5uZWRQYXRocyI6NDQwMTIsInVuaXF1ZU9iamVjdHMiOjQzODM4LCJkaXJlY3Rvcmllc1NjYW5uZWQiOjUxMjAsInNraXBwZWREaXJlY3RvcmllcyI6MTgsInVubWVhc3VyYWJsZU9iamVjdHMiOjYsImlzc3VlQ291bnQiOjI0LCJ0cnVuY2F0ZWQiOmZhbHNlLCJ0cnVuY2F0aW9uTm90ZXMiOltdLCJ0aHJlc2hvbGRzIjp7Imd0ZTEwME1pQiI6eyJjb3VudCI6MTEyLCJhbGxvY2F0ZWRCeXRlcyI6IjE1ODkxMzc4OTk1MiJ9LCJndGU1MDBNaUIiOnsiY291bnQiOjQxLCJhbGxvY2F0ZWRCeXRlcyI6IjEyNjcwMTUzNTIzMiJ9LCJndGUxR2lCIjp7ImNvdW50IjoxOSwiYWxsb2NhdGVkQnl0ZXMiOiIxMDMwNzkyMTUxMDQifX19LCJjYXRlZ29yaWVzIjpbeyJjb2RlIjoiMDEiLCJuYW1lIjoi5pON5L2c57O757ufIiwidW5pcXVlT2JqZWN0Q291bnQiOjE0MjAwLCJhbGxvY2F0ZWRCeXRlcyI6IjQ5MzkyMTIzOTA0IiwiYm91bmRhcnkiOiLku4Xor7TmmI7vvIznpoHmraLnm7TmjqXliKDpmaTns7vnu5/nu4Tku7bjgIHpqbHliqjmiJblronoo4Xnu7TmiqTlrZjlgqgifSx7ImNvZGUiOiIwMiIsIm5hbWUiOiLns7vnu5/nibnmrormlofku7YiLCJ1bmlxdWVPYmplY3RDb3VudCI6MywiYWxsb2NhdGVkQnl0ZXMiOiIxNzE3OTg2OTE4NCIsImJvdW5kYXJ5Ijoi6K+05piO5Yqf6IO95Y+KIFdpbmRvd3Mg57O757uf6K6+572u5YWl5Y+j77yM5LiN5bu66K6u55u05o6l5Yig5paH5Lu2In0seyJjb2RlIjoiMDMiLCJuYW1lIjoi57O757uf5aSH5Lu95LiO5oGi5aSNIiwidW5pcXVlT2JqZWN0Q291bnQiOjAsImFsbG9jYXRlZEJ5dGVzIjoiMCIsImJvdW5kYXJ5Ijoi5o+Q6YaS5Yig6Zmk5bCG5aSx5Y6757O757uf5Zue6YCA5oiW5oGi5aSN6IO95Yqb77yM5bqU6LWwIFdpbmRvd3Mg5a2Y5YKo6K6+572uIn0seyJjb2RlIjoiMDQiLCJuYW1lIjoi5bqU55So5Li75L2TIiwidW5pcXVlT2JqZWN0Q291bnQiOjQxMjAsImFsbG9jYXRlZEJ5dGVzIjoiMzY1MDcyMjIwMTYiLCJib3VuZGFyeSI6IueUsSBXaW5kb3dzIOW3suWuieijheW6lOeUqOeuoeeQhueVjOmdoue7tOaKpO+8jOS4jeW7uuiuruebtOaOpeWIoOWuieijheebruW9lSJ9LHsiY29kZSI6IjA1IiwibmFtZSI6IuW6lOeUqOaVsOaNriIsInVuaXF1ZU9iamVjdENvdW50Ijo4MzQwLCJhbGxvY2F0ZWRCeXRlcyI6IjY5NzkzMjE4NTYwIiwiYm91bmRhcnkiOiLmjInpq5jku7flgLzmlbDmja7kv53miqTvvIzljIXlkKvogYrlpKnjgIHotKbmiLfjgIHlrZjmoaPjgIHmlbDmja7lupPkuI7phY3nva4ifSx7ImNvZGUiOiIwNiIsIm5hbWUiOiLkuKrkurrmlofku7YiLCJ1bmlxdWVPYmplY3RDb3VudCI6MjkxMCwiYWxsb2NhdGVkQnl0ZXMiOiI2MjI3NzAyNTc5MiIsImJvdW5kYXJ5Ijoi55Sx55So5oi35omL5Yqo5aSN5qC45Lu35YC877yM5omp5bGV5ZCN5LiN5Yaz5a6a5paH5Lu25piv5ZCm5pyJ55SoIn0seyJjb2RlIjoiMDciLCJuYW1lIjoi5bqU55So57yT5a2YIiwidW5pcXVlT2JqZWN0Q291bnQiOjExMjAwLCJhbGxvY2F0ZWRCeXRlcyI6IjEyODg0OTAxODg4IiwiYm91bmRhcnkiOiLpnIDlhYjnoa7orqTnprvnur/nlKjpgJTvvIzlubbkvJjlhYjpgJrov4flupTnlKjlhoXnva7muIXnkIblhaXlj6PlpITnkIYifSx7ImNvZGUiOiIwOCIsIm5hbWUiOiLkuLTml7bmlofku7YiLCJ1bmlxdWVPYmplY3RDb3VudCI6MTk4MCwiYWxsb2NhdGVkQnl0ZXMiOiI2NDQyNDUwOTQ0IiwiYm91bmRhcnkiOiLpnIDov5vkuIDmraXnrZvpgInvvIzlronoo4XkuK3miJbnlKjpgJTkuI3mmI7noa7ml7bkv53mjIHlvoXnoa7orqQifSx7ImNvZGUiOiIwOSIsIm5hbWUiOiLml6Xlv5fkuI7plJnor6/miqXlkYoiLCJ1bmlxdWVPYmplY3RDb3VudCI6NjQwLCJhbGxvY2F0ZWRCeXRlcyI6IjIxNDc0ODM2NDgiLCJib3VuZGFyeSI6IuWPr+iDveWMheWQq+aOkumanOS7t+WAvO+8jOa4heeQhuWJjeWFiOehruiupOi/keacn+aXoOaVhemanOaOkuafpemcgOaxgiJ9LHsiY29kZSI6IjEwIiwibmFtZSI6IueWkeS8vOWNuOi9vemBl+eVmeeahOWFtuS7luaWh+S7tiIsInVuaXF1ZU9iamVjdENvdW50IjowLCJhbGxvY2F0ZWRCeXRlcyI6IjAiLCJib3VuZGFyeSI6IuS7heS+m+S6uuW3peWkjeaguO+8jOS4jeetieS6juWPr+ebtOaOpeWIoOmZpCJ9LHsiY29kZSI6IjExIiwibmFtZSI6IuWbnuaUtuermSIsInVuaXF1ZU9iamVjdENvdW50IjozNSwiYWxsb2NhdGVkQnl0ZXMiOiIxMDczNzQxODI0IiwiYm91bmRhcnkiOiLmj5DphpLmuIXnqbrlsIblvbvlupXlpLHljrvljp/kvY3nva7mgaLlpI3lhaXlj6MifSx7ImNvZGUiOiIxMiIsIm5hbWUiOiLmnKrnn6XnlKjpgJQiLCJ1bmlxdWVPYmplY3RDb3VudCI6NDEwLCJhbGxvY2F0ZWRCeXRlcyI6IjQyOTQ5NjcyOTYiLCJib3VuZGFyeSI6IuW3suiuoemHj+S9huaXoOaYjuehrueUqOmAlOaIluivgeaNruWGsueqge+8jOS4jee7meWIoOmZpOW7uuiuriJ9XSwiZGlyZWN0b3JpZXMiOlt7ImlkIjoiZDEiLCJwYXJlbnRJZCI6bnVsbCwibmFtZSI6IkM6XFwiLCJwYXRoIjoiQzpcXCIsImRlcHRoIjowLCJpc1ZpcnR1YWxTaGFyZWQiOmZhbHNlLCJleGNsdXNpdmVCeXRlcyI6IjI1OTg0NTUyMTQwOCIsInNoYXJlZFJlZkJ5dGVzIjoiNDI5NDk2NzI5NiIsImZpbGVDb3VudCI6NDM4MDAsImVycm9yQ291bnQiOjYsImNvdmVyYWdlU3RhdHVzIjoiY29tcGxldGUiLCJ0b3BGaWxlSWRzIjpbImYyIl19LHsiaWQiOiJkMiIsInBhcmVudElkIjoiZDEiLCJuYW1lIjoiVXNlcnMiLCJwYXRoIjoiQzpcXFVzZXJzIiwiZGVwdGgiOjEsImlzVmlydHVhbFNoYXJlZCI6ZmFsc2UsImV4Y2x1c2l2ZUJ5dGVzIjoiMTQ4MTc2MzcxNzEyIiwic2hhcmVkUmVmQnl0ZXMiOiIwIiwiZmlsZUNvdW50IjoyMTAwMCwiZXJyb3JDb3VudCI6MCwiY292ZXJhZ2VTdGF0dXMiOiJjb21wbGV0ZSIsInRvcEZpbGVJZHMiOltdfSx7ImlkIjoiZDMiLCJwYXJlbnRJZCI6ImQyIiwibmFtZSI6IkFsaWNlIiwicGF0aCI6IkM6XFxVc2Vyc1xcQWxpY2UiLCJkZXB0aCI6MiwiaXNWaXJ0dWFsU2hhcmVkIjpmYWxzZSwiZXhjbHVzaXZlQnl0ZXMiOiIxNDgxNzYzNzE3MTIiLCJzaGFyZWRSZWZCeXRlcyI6IjAiLCJmaWxlQ291bnQiOjIxMDAwLCJlcnJvckNvdW50IjowLCJjb3ZlcmFnZVN0YXR1cyI6ImNvbXBsZXRlIiwidG9wRmlsZUlkcyI6WyJmMSIsImYzIiwiZjQiXX0seyJpZCI6ImQxNyIsInBhcmVudElkIjoiZDMiLCJuYW1lIjoiU2FtcGxlQ2hhdERhdGFfdjIiLCJwYXRoIjoiQzpcXFVzZXJzXFxBbGljZVxcRG9jdW1lbnRzXFxTYW1wbGVDaGF0RGF0YV92MiIsImRlcHRoIjozLCJpc1ZpcnR1YWxTaGFyZWQiOmZhbHNlLCJleGNsdXNpdmVCeXRlcyI6IjIxNDc0ODM2NDgiLCJzaGFyZWRSZWZCeXRlcyI6IjAiLCJmaWxlQ291bnQiOjE0LCJlcnJvckNvdW50IjowLCJjb3ZlcmFnZVN0YXR1cyI6ImNvbXBsZXRlIiwidG9wRmlsZUlkcyI6W119LHsiaWQiOiJkNCIsInBhcmVudElkIjoiZDEiLCJuYW1lIjoiV2luZG93cyIsInBhdGgiOiJDOlxcV2luZG93cyIsImRlcHRoIjoxLCJpc1ZpcnR1YWxTaGFyZWQiOmZhbHNlLCJleGNsdXNpdmVCeXRlcyI6IjY0NDI0NTA5NDQwIiwic2hhcmVkUmVmQnl0ZXMiOiI0Mjk0OTY3Mjk2IiwiZmlsZUNvdW50IjoxNTIwMCwiZXJyb3JDb3VudCI6NiwiY292ZXJhZ2VTdGF0dXMiOiJjb21wbGV0ZSIsInRvcEZpbGVJZHMiOltdfSx7ImlkIjoiZDUiLCJwYXJlbnRJZCI6ImQxIiwibmFtZSI6IlByb2dyYW0gRmlsZXMiLCJwYXRoIjoiQzpcXFByb2dyYW0gRmlsZXMiLCJkZXB0aCI6MSwiaXNWaXJ0dWFsU2hhcmVkIjpmYWxzZSwiZXhjbHVzaXZlQnl0ZXMiOiIzNjUwNzIyMjAxNiIsInNoYXJlZFJlZkJ5dGVzIjoiMCIsImZpbGVDb3VudCI6NDEyMCwiZXJyb3JDb3VudCI6MCwiY292ZXJhZ2VTdGF0dXMiOiJjb21wbGV0ZSIsInRvcEZpbGVJZHMiOltdfSx7ImlkIjoiZDYiLCJwYXJlbnRJZCI6ImQxIiwibmFtZSI6IuagueebruW9leezu+e7n+S4juacquefpeaWh+S7tiIsInBhdGgiOiJDOlxcKHJvb3QpIiwiZGVwdGgiOjEsImlzVmlydHVhbFNoYXJlZCI6ZmFsc2UsImV4Y2x1c2l2ZUJ5dGVzIjoiMTA3Mzc0MTgyNDAiLCJzaGFyZWRSZWZCeXRlcyI6IjAiLCJmaWxlQ291bnQiOjM0ODAsImVycm9yQ291bnQiOjAsImNvdmVyYWdlU3RhdHVzIjoiY29tcGxldGUiLCJ0b3BGaWxlSWRzIjpbXX0seyJpZCI6ImRfc2hhcmVkIiwicGFyZW50SWQiOiJkMSIsIm5hbWUiOiLlhbHkuqvlr7nosaHvvIjnoazpk77mjqXljrvph43oioLngrnvvIkiLCJwYXRoIjoiPFNIQVJFRF9PQkpFQ1RTPiIsImRlcHRoIjoxLCJpc1ZpcnR1YWxTaGFyZWQiOnRydWUsImV4Y2x1c2l2ZUJ5dGVzIjoiMjE0NzQ4MzY0OCIsInNoYXJlZFJlZkJ5dGVzIjoiMCIsImZpbGVDb3VudCI6MzgsImVycm9yQ291bnQiOjAsImNvdmVyYWdlU3RhdHVzIjoidmlydHVhbCIsInRvcEZpbGVJZHMiOltdfV0sImFwcGxpY2F0aW9ucyI6W3sicHJvZHVjdEtleSI6Il9fdW5hc3NpZ25lZF9fIiwibmFtZSI6IuaXoOW6lOeUqOW9kuWxnu+8iOezu+e7n+OAgeS4quS6uuaIlumAmueUqOaWh+S7tu+8iSIsInZlcnNpb24iOm51bGwsInVzZXJTY29wZSI6InN5c3RlbSIsImluc3RhbGxCeXRlcyI6IjM1NDMzNDgwMTkyIiwiZGF0YUJ5dGVzIjoiMzU0MzM0ODAxOTIiLCJjYWNoZUJ5dGVzIjoiODU4OTkzNDU5MiIsImxvZ0J5dGVzIjoiMTA3Mzc0MTgyNCIsIm90aGVyQnl0ZXMiOiIxMzg1MTI2OTUyOTYiLCJ0b3RhbEJ5dGVzIjoiMjE5MDQzMzMyMDk2IiwiZXZpZGVuY2UiOlsicHJvdGVjdC53aW5kb3dzLnJvb3QudjEiLCJnZW5lcmljLnBlcnNvbmFsLmRvY3VtZW50cy52MSJdLCJwYXRocyI6WyJDOlxcV2luZG93cyIsIkM6XFxVc2Vyc1xcQWxpY2VcXERvY3VtZW50cyJdLCJpc1NwZWNpYWxCdWNrZXQiOnRydWV9LHsicHJvZHVjdEtleSI6InNhbXBsZS5jaGF0IiwibmFtZSI6IuekuuS+i+iBiuWkqeW6lOeUqCIsInZlcnNpb24iOiIzLjAiLCJ1c2VyU2NvcGUiOiJjdXJyZW50VXNlciIsImluc3RhbGxCeXRlcyI6IjEwNzM3NDE4MjQiLCJkYXRhQnl0ZXMiOiIzNDM1OTczODM2OCIsImNhY2hlQnl0ZXMiOiI0Mjk0OTY3Mjk2IiwibG9nQnl0ZXMiOiIxMDczNzQxODI0Iiwib3RoZXJCeXRlcyI6IjAiLCJ0b3RhbEJ5dGVzIjoiNDA4MDIxODkzMTIiLCJldmlkZW5jZSI6WyJzYW1wbGUuY2hhdC5pbnN0YWxsLnYxIiwic2FtcGxlLmNoYXQuZGF0YS52MSIsInNhbXBsZS5jaGF0LmNhY2hlLnYxIiwic2FtcGxlLmNoYXQubG9ncy52MSJdLCJwYXRocyI6WyJDOlxcUHJvZ3JhbSBGaWxlc1xcU2FtcGxlVmVuZG9yXFxTYW1wbGVDaGF0IiwiQzpcXFVzZXJzXFxBbGljZVxcRG9jdW1lbnRzXFxTYW1wbGVDaGF0RGF0YSIsIkM6XFxVc2Vyc1xcQWxpY2VcXEFwcERhdGFcXExvY2FsXFxTYW1wbGVWZW5kb3JcXFNhbXBsZUNoYXRcXENhY2hlIl0sImlzU3BlY2lhbEJ1Y2tldCI6ZmFsc2V9LHsicHJvZHVjdEtleSI6Il9fc2hhcmVkX29yX2NvbmZsaWN0X18iLCJuYW1lIjoi5YWx5Lqr5a+56LGh5oiW5b2S5bGe5Yay56qBIiwidmVyc2lvbiI6bnVsbCwidXNlclNjb3BlIjoic3lzdGVtIiwiaW5zdGFsbEJ5dGVzIjoiMCIsImRhdGFCeXRlcyI6IjAiLCJjYWNoZUJ5dGVzIjoiMCIsImxvZ0J5dGVzIjoiMCIsIm90aGVyQnl0ZXMiOiIyMTQ3NDgzNjQ4IiwidG90YWxCeXRlcyI6IjIxNDc0ODM2NDgiLCJldmlkZW5jZSI6WyJoYXJkbGlua19kZWR1cCJdLCJwYXRocyI6WyI8U0hBUkVEX09CSkVDVFM+Il0sImlzU3BlY2lhbEJ1Y2tldCI6dHJ1ZX1dLCJzeXN0ZW1GYWN0cyI6W3siaWQiOiJzZl93aW5zeHMiLCJuYW1lIjoiV2luU3hTIOe7hOS7tuWtmOWCqO+8iOWQq+WFseS6q+ehrOmTvuaOpe+8iSIsInNvdXJjZSI6Im1haW5MZWRnZXIrTlRGUyIsInRpbWVzdGFtcFV0YyI6IjIwMjYtMTItMjlUMDE6MDE6MTJaIiwic3RhdHVzIjoib2siLCJieXRlcyI6IjQ5MzkyMTIzOTA0IiwiaW5jbHVkZWRJbk1haW5MZWRnZXIiOnRydWUsIm5vdGUiOiLlhbHkuqvnoazpk77mjqXlt7Lljrvph43vvIzkuKXnpoHnm7TmjqXliKDpmaTnm67lvZXjgIIiLCJtYW51YWxQYXRoIjoi6K6+572uIC0+IOezu+e7nyAtPiDlrZjlgqggLT4g5Li05pe25paH5Lu2In0seyJpZCI6InNmX3NwZWNpYWwiLCJuYW1lIjoi5LyR55yg5LiO5YiG6aG15paH5Lu2IChoaWJlcmZpbCAvIHBhZ2VmaWxlKSIsInNvdXJjZSI6Im1haW5MZWRnZXIiLCJ0aW1lc3RhbXBVdGMiOiIyMDI2LTEyLTI5VDAxOjAxOjEyWiIsInN0YXR1cyI6Im9rIiwiYnl0ZXMiOiIxNzE3OTg2OTE4NCIsImluY2x1ZGVkSW5NYWluTGVkZ2VyIjp0cnVlLCJub3RlIjoi5YWz6IGU5b+r6YCf5ZCv5Yqo5LiO6Jma5ouf5YaF5a2Y77yM5LiN5bu66K6u5LiA5b6L5YWz6Zet44CCIiwibWFudWFsUGF0aCI6IuaOp+WItumdouadvyAtPiDns7vnu58gLT4g6auY57qn57O757uf6K6+572uIn0seyJpZCI6InNmX3ZzcyIsIm5hbWUiOiLns7vnu5/ov5jljp/ngrnkuI7ljbflvbHlia/mnKwiLCJzb3VyY2UiOiJzeXN0ZW1Qb2xpY3lQMCIsInRpbWVzdGFtcFV0YyI6IjIwMjYtMTItMjlUMDE6MDE6MTJaIiwic3RhdHVzIjoibm90UmVxdWVzdGVkIiwiYnl0ZXMiOm51bGwsImluY2x1ZGVkSW5NYWluTGVkZ2VyIjpmYWxzZSwibm90ZSI6IlAwIOS4jeiHquWKqOaJp+ihjCB2c3NhZG1pbu+8jOS4lOS4jeWwhuaJgOacieW3rumineW9kuWboOS6jui/mOWOn+eCueOAgiIsIm1hbnVhbFBhdGgiOiLmjqfliLbpnaLmnb8gLT4g57O757ufIC0+IOezu+e7n+S/neaKpCJ9XSwiZmlsZXMiOlt7ImlkIjoiZjEiLCJvYmplY3RLZXkiOiIwMDAwMDAwMEExQjJDM0Q0OjAwMDEiLCJwYXRoIjoiQzpcXFVzZXJzXFxBbGljZVxcRG9jdW1lbnRzXFxTYW1wbGVDaGF0RGF0YVxcbXNnX2hpc3RvcnkuZGIiLCJuYW1lIjoibXNnX2hpc3RvcnkuZGIiLCJleHRlbnNpb24iOiIuZGIiLCJkaXJlY3RvcnlJZCI6ImQzIiwiYWxsb2NhdGVkQnl0ZXMiOiIxOTMyNzM1MjgzMiIsImxvZ2ljYWxCeXRlcyI6IjE5MzI3MzUyODMyIiwiYWxsb2NhdGlvblNvdXJjZSI6IkZpbGVTdGFuZGFyZEluZm8uQWxsb2NhdGlvblNpemUiLCJjYXRlZ29yeSI6IjA1IiwicHJvZHVjdEtleSI6InNhbXBsZS5jaGF0IiwidGFncyI6WyJsYXJnZSIsInVzZXJDb250ZW50Il0sInJpc2siOiJoaWdoIiwiZXZpZGVuY2VJZHMiOlsic2FtcGxlLmNoYXQuZGF0YS52MSJdLCJsaXN0cyI6WyJ0b3BBbGxvY2F0ZWQiLCJ0b3BMb2dpY2FsIl0sImxpbmtDb3VudCI6MSwib2JzZXJ2ZWRQYXRocyI6WyJDOlxcVXNlcnNcXEFsaWNlXFxEb2N1bWVudHNcXFNhbXBsZUNoYXREYXRhXFxtc2dfaGlzdG9yeS5kYiJdfSx7ImlkIjoiZjIiLCJvYmplY3RLZXkiOiIwMDAwMDAwMEExQjJDM0Q0OjAwMDIiLCJwYXRoIjoiQzpcXGhpYmVyZmlsLnN5cyIsIm5hbWUiOiJoaWJlcmZpbC5zeXMiLCJleHRlbnNpb24iOiIuc3lzIiwiZGlyZWN0b3J5SWQiOiJkMSIsImFsbG9jYXRlZEJ5dGVzIjoiMTA3Mzc0MTgyNDAiLCJsb2dpY2FsQnl0ZXMiOiIxMDczNzQxODI0MCIsImFsbG9jYXRpb25Tb3VyY2UiOiJGaWxlU3RhbmRhcmRJbmZvLkFsbG9jYXRpb25TaXplIiwiY2F0ZWdvcnkiOiIwMiIsInByb2R1Y3RLZXkiOm51bGwsInRhZ3MiOlsibGFyZ2UiLCJwcm90ZWN0ZWQiXSwicmlzayI6InByb3RlY3RlZCIsImV2aWRlbmNlSWRzIjpbInByb3RlY3Quc3lzdGVtLmhpYmVyZmlsLnYxIl0sImxpc3RzIjpbInRvcEFsbG9jYXRlZCIsInRvcExvZ2ljYWwiXSwibGlua0NvdW50IjoxLCJvYnNlcnZlZFBhdGhzIjpbIkM6XFxoaWJlcmZpbC5zeXMiXX0seyJpZCI6ImYzIiwib2JqZWN0S2V5IjoiMDAwMDAwMDBBMUIyQzNENDowMDAzIiwicGF0aCI6IkM6XFxVc2Vyc1xcQWxpY2VcXEFwcERhdGFcXExvY2FsXFxTYW1wbGVWZW5kb3JcXFNhbXBsZUNoYXRcXENhY2hlXFxtZWRpYV9jYWNoZS5kYXQiLCJuYW1lIjoibWVkaWFfY2FjaGUuZGF0IiwiZXh0ZW5zaW9uIjoiLmRhdCIsImRpcmVjdG9yeUlkIjoiZDMiLCJhbGxvY2F0ZWRCeXRlcyI6IjMyMjEyMjU0NzIiLCJsb2dpY2FsQnl0ZXMiOiIzMjIxMjI1NDcyIiwiYWxsb2NhdGlvblNvdXJjZSI6IkZpbGVTdGFuZGFyZEluZm8uQWxsb2NhdGlvblNpemUiLCJjYXRlZ29yeSI6IjA3IiwicHJvZHVjdEtleSI6InNhbXBsZS5jaGF0IiwidGFncyI6WyJsYXJnZSIsInJlZ2VuZXJhYmxlIl0sInJpc2siOiJsb3ciLCJldmlkZW5jZUlkcyI6WyJzYW1wbGUuY2hhdC5jYWNoZS52MSJdLCJsaXN0cyI6WyJ0b3BBbGxvY2F0ZWQiLCJ0b3BMb2dpY2FsIl0sImxpbmtDb3VudCI6MSwib2JzZXJ2ZWRQYXRocyI6WyJDOlxcVXNlcnNcXEFsaWNlXFxBcHBEYXRhXFxMb2NhbFxcU2FtcGxlVmVuZG9yXFxTYW1wbGVDaGF0XFxDYWNoZVxcbWVkaWFfY2FjaGUuZGF0Il19LHsiaWQiOiJmNCIsIm9iamVjdEtleSI6IjAwMDAwMDAwQTFCMkMzRDQ6MDAwNCIsInBhdGgiOiJDOlxcVXNlcnNcXEFsaWNlXFxWaXJ0dWFsTWFjaGluZXNcXGRldl9zcGFyc2UudmhkeCIsIm5hbWUiOiJkZXZfc3BhcnNlLnZoZHgiLCJleHRlbnNpb24iOiIudmhkeCIsImRpcmVjdG9yeUlkIjoiZDMiLCJhbGxvY2F0ZWRCeXRlcyI6IjEzNDIxNzcyOCIsImxvZ2ljYWxCeXRlcyI6IjY4NzE5NDc2NzM2IiwiYWxsb2NhdGlvblNvdXJjZSI6IkdldENvbXByZXNzZWRGaWxlU2l6ZVciLCJjYXRlZ29yeSI6IjA2IiwicHJvZHVjdEtleSI6bnVsbCwidGFncyI6WyJzcGFyc2UiXSwicmlzayI6ImhpZ2giLCJldmlkZW5jZUlkcyI6W10sImxpc3RzIjpbInRvcExvZ2ljYWwiXSwibGlua0NvdW50IjoxLCJvYnNlcnZlZFBhdGhzIjpbIkM6XFxVc2Vyc1xcQWxpY2VcXFZpcnR1YWxNYWNoaW5lc1xcZGV2X3NwYXJzZS52aGR4Il19XSwicmVzaWR1YWxzIjpbeyJpZCI6InJlczE3IiwicHJvZHVjdEtleSI6InNhbXBsZS5jaGF0IiwicHJvZHVjdE5hbWUiOiLnpLrkvovogYrlpKnlupTnlKgiLCJ2ZXJzaW9uIjoiMi4wIiwidXNlclNjb3BlIjoiY3VycmVudFVzZXIiLCJkaXJlY3RvcnlJZCI6ImQxNyIsImRpcmVjdG9yeVBhdGgiOiJDOlxcVXNlcnNcXEFsaWNlXFxEb2N1bWVudHNcXFNhbXBsZUNoYXREYXRhX3YyIiwiYWxsb2NhdGVkQnl0ZXMiOiIyMTQ3NDgzNjQ4Iiwic3RhdHVzIjoiaGlnaCIsInJpc2siOiJoaWdoIiwiY2F0ZWdvcnkiOiIwNSIsInN1cHBvcnQiOlsiZXhhY3RVbmluc3RhbGxTdWNjZWVkZWQiLCJkZWRpY2F0ZWRWZXJzaW9uUGF0aCIsImludmVudG9yeUFuZEFjdGl2aXR5Q2hlY2tzQ2xlYXIiXSwiYWdhaW5zdCI6W10sIm1pc3NpbmciOltdLCJydWxlSWQiOiJyZXNpZHVhbC5oaWdoLnYxIiwicmV0YWluTm90aWNlIjoi5YyF5ZCr5pen54mI6IGK5aSp5pWw5o2u5bqT77yM6Jm956ym5ZCI6auY572u5L+h5Y246L2954m55b6B77yM5L2G5Lil56aB55u05o6l5Yig6Zmk77yM6aG75YWI56Gu6K6k5aSH5Lu944CCIn1dLCJyZWNvbW1lbmRhdGlvbnMiOlt7ImlkIjoicjAxIiwidGl0bGUiOiLmo4Dmn6XnpLrkvovogYrlpKnlupTnlKjlj6/lho3nlJ/nvJPlrZgiLCJzY29wZVJlZiI6IkM6XFxVc2Vyc1xcQWxpY2VcXEFwcERhdGFcXExvY2FsXFxTYW1wbGVWZW5kb3JcXFNhbXBsZUNoYXRcXENhY2hlIiwiZGlyZWN0b3J5SWQiOiJkMyIsInByb2R1Y3RLZXkiOiJzYW1wbGUuY2hhdCIsInJpc2siOiJsb3ciLCJjYW5kaWRhdGVCeXRlcyI6IjMyMjEyMjU0NzIiLCJ1cHBlckJvdW5kQnl0ZXMiOiIzMjIxMjI1NDcyIiwiZXZpZGVuY2UiOlsic2FtcGxlLmNoYXQuY2FjaGUudjEiLCJyZWdlbmVyYWJsZSJdLCJpbXBhY3QiOiLnprvnur/lm77niYfmiJbljoblj7LnvJPlrZjpnIDph43mlrDliqDovb0iLCJ1bmNlcnRhaW50eSI6IuW6lOeUqOWQjue7reS9v+eUqOS8mumHjeaWsOeUn+aIkOe8k+WtmO+8jOWunumZhemHiuaUvumHj+S7peWkjeaJq+S4uuWHhiIsIm1hbnVhbFN0ZXAiOiLlnKjnpLrkvovogYrlpKnlupTnlKggLT4g6K6+572uIC0+IOWtmOWCqOepuumXtOeuoeeQhuS4reaJi+WKqOa4heeQhue8k+WtmCIsIm9iamVjdEtleXMiOlsiMDAwMDAwMDBBMUIyQzNENDowMDAzIl19LHsiaWQiOiJyMTciLCJ0aXRsZSI6IuaguOafpeW3suWNuOi9veaXp+eJiOekuuS+i+iBiuWkqeW6lOeUqOmBl+eVmeaVsOaNruW6kyIsInNjb3BlUmVmIjoiQzpcXFVzZXJzXFxBbGljZVxcRG9jdW1lbnRzXFxTYW1wbGVDaGF0RGF0YV92MiIsImRpcmVjdG9yeUlkIjoiZDE3IiwicHJvZHVjdEtleSI6InNhbXBsZS5jaGF0IiwicmlzayI6ImhpZ2giLCJjYW5kaWRhdGVCeXRlcyI6IjIxNDc0ODM2NDgiLCJ1cHBlckJvdW5kQnl0ZXMiOm51bGwsImV2aWRlbmNlIjpbImNoYXREYXRhYmFzZSIsInVzZXJDb250ZW50IiwiZXhhY3RVbmluc3RhbGxTdWNjZWVkZWQiXSwiaW1wYWN0Ijoi55u05o6l5Yig6Zmk5Y+v6IO95a+86Ie05pys5Zyw6IGK5aSp6K6w5b2V5rC45LmF5Lii5aSxIiwidW5jZXJ0YWludHkiOiLml6Dms5XliKTmlq3nlKjmiLfmmK/lkKbku43pnIDmn6XpmIXml6fniYjogYrlpKnorrDlvZUiLCJtYW51YWxTdGVwIjoi56Gu6K6k6K6w5b2V5piv5ZCm5LuN6ZyA5L+d55WZ77yM5bm25YWI6aqM6K+B5aSH5Lu96IO95ZCm5q2j5bi45oGi5aSN5ZCO5YaN5Yaz5a6aIiwib2JqZWN0S2V5cyI6WyIwMDAwMDAwMEExQjJDM0Q0OjAwMTciXX1dLCJyZWNvbW1lbmRhdGlvblN1bW1hcnkiOnsidW5pb25EZWR1cEF2YWlsYWJsZSI6dHJ1ZSwibG93Umlza1VwcGVyQm91bmRCeXRlcyI6IjMyMjEyMjU0NzIiLCJhbGxFc3RpbWFibGVVcHBlckJvdW5kQnl0ZXMiOiIzMjIxMjI1NDcyIiwiZGlzYWJsZWRSZWFzb24iOm51bGx9LCJpc3N1ZXNTdW1tYXJ5IjpbeyJzdGFnZSI6ImVudW1lcmF0ZSIsInJlYXNvbiI6InJlcGFyc2VQb2ludFNraXBwZWQiLCJlcnJvckNvZGUiOm51bGwsImNvdW50IjoxOCwidHJ1bmNhdGVkIjpmYWxzZSwic2FtcGxlcyI6W3sicGF0aCI6IkM6XFxEb2N1bWVudHMgYW5kIFNldHRpbmdzIiwibWVzc2FnZSI6Iui3s+i/h+ebruW9leiBlOaOpeeCuSJ9XX0seyJzdGFnZSI6Im1ldGFkYXRhIiwicmVhc29uIjoidW5tZWFzdXJhYmxlIiwiZXJyb3JDb2RlIjo1LCJjb3VudCI6NiwidHJ1bmNhdGVkIjpmYWxzZSwic2FtcGxlcyI6W3sicGF0aCI6IkM6XFxXaW5kb3dzXFxTeXN0ZW0zMlxcY29uZmlnXFxTQU0iLCJtZXNzYWdlIjoi5peg5rOV6I635Y+W5paH5Lu25YiG6YWN6YePIn1dfV19</script>
+  <script>
+(function () {
+  "use strict";
+
+  var PAGES = [
+    { id: "overview", label: "总览" },
+    { id: "directories", label: "目录分析" },
+    { id: "applications", label: "应用分析" },
+    { id: "system", label: "系统分析" },
+    { id: "residuals", label: "疑似残留" },
+    { id: "files", label: "大文件" },
+    { id: "recommendations", label: "处理建议" }
+  ];
+
+  var RISK_META = {
+    low: { label: "低风险", cls: "risk-low" },
+    medium: { label: "中风险", cls: "risk-medium" },
+    high: { label: "高风险", cls: "risk-high" },
+    protected: { label: "受保护", cls: "risk-protected" },
+    unknown: { label: "未知", cls: "risk-unknown" }
+  };
+
+  var RESIDUAL_META = {
+    activeOrReferenced: { label: "仍在活动或引用", cls: "risk-protected" },
+    insufficient: { label: "证据不足", cls: "risk-unknown" },
+    high: { label: "高置信疑似残留", cls: "risk-medium" },
+    medium: { label: "中置信（需核实）", cls: "risk-medium" },
+    low: { label: "弱线索（默认折叠）", cls: "risk-unknown" },
+    none: { label: "无产品线索", cls: "risk-unknown" }
+  };
+
+  var STATUS_LABEL = {
+    completed: "完整完成",
+    partial: "部分结果（存在受限或降级）",
+    cancelled: "已取消（未扫描完成）",
+    preflightFailed: "预检失败",
+    failed: "运行失败"
+  };
+
+  // Native macOS System Settings -> Storage palette (vibrant yet refined light-mode accents).
+  var STORAGE_PALETTE = [
+    "#007aff", "#af52de", "#ff3b30", "#ff9500",
+    "#34c759", "#00c7be", "#ffcc00", "#5856d6",
+    "#ff2d55", "#64d2ff", "#a2845e", "#aeaeb2"
+  ];
+
+  function decodePayload() {
+    var el = document.getElementById("windisklens-payload");
+    if (!el) throw new Error("Missing report payload");
+    var b64 = (el.textContent || "").trim();
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    var jsonText = new TextDecoder("utf-8").decode(bytes);
+    return JSON.parse(jsonText);
+  }
+
+  function toBigInt(val) {
+    if (val === null || val === undefined || val === "") return null;
+    try {
+      return BigInt(String(val));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function compareByteStrDesc(a, b) {
+    var ba = toBigInt(a);
+    var bb = toBigInt(b);
+    if (ba === null && bb === null) return 0;
+    if (ba === null) return 1;
+    if (bb === null) return -1;
+    if (ba > bb) return -1;
+    if (ba < bb) return 1;
+    return 0;
+  }
+
+  function formatRawBytes(val) {
+    var bi = toBigInt(val);
+    if (bi === null) return "未知";
+    var neg = bi < 0n;
+    var s = (neg ? -bi : bi).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (neg ? "-" : "") + s + " 字节";
+  }
+
+  function formatBytes(val) {
+    var bi = toBigInt(val);
+    if (bi === null) return "未知";
+    var neg = bi < 0n;
+    var abs = neg ? -bi : bi;
+    if (abs === 0n) return "0 B";
+    var units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    var idx = 0;
+    var num = Number(abs);
+    while (num >= 1024 && idx < units.length - 1) {
+      num = num / 1024;
+      idx++;
+    }
+    var text = idx === 0 ? String(abs) : num.toFixed(num >= 100 ? 1 : 2);
+    return (neg ? "-" : "") + text + " " + units[idx];
+  }
+
+  function createEl(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function byteSpan(val, cls) {
+    var span = createEl("span", cls || "", formatBytes(val));
+    span.title = formatRawBytes(val);
+    return span;
+  }
+
+  function riskPill(risk) {
+    var meta = RISK_META[risk] || RISK_META.unknown;
+    return createEl("span", "pill " + meta.cls, meta.label);
+  }
+
+  function showToast(msg) {
+    var t = document.getElementById("toast");
+    if (!t) return;
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function () { t.hidden = true; }, 2600);
+  }
+
+  function copyPath(path) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(path).then(function () {
+        showToast("已复制路径到剪贴板");
+      }).catch(function () {
+        window.prompt("浏览器限制自动复制，请手动复制以下路径：", path);
+      });
+    } else {
+      window.prompt("浏览器限制自动复制，请手动复制以下路径：", path);
+    }
+  }
+
+  var state = {
+    report: null,
+    activePage: "overview",
+    dirViewMode: "tree",       // tree | top100
+    expandedDirs: {},
+    expandedDetails: {},
+    fileRankMode: "allocated", // allocated | logical
+    fileSizeFilter: "all",     // all | 100m | 500m | 1g
+    fileSearch: "",
+    showLowResiduals: false
+  };
+
+  function renderNav() {
+    var nav = document.getElementById("nav-list");
+    nav.textContent = "";
+    var r = state.report;
+    var counts = {
+      overview: "",
+      directories: String((r.directories || []).length),
+      applications: String((r.applications || []).filter(function (a) { return !a.isSpecialBucket; }).length),
+      system: String((r.systemFacts || []).length),
+      residuals: String((r.residuals || []).length),
+      files: String((r.files || []).length),
+      recommendations: String((r.recommendations || []).length)
+    };
+
+    PAGES.forEach(function (p) {
+      var btn = createEl("button", "nav-btn");
+      btn.type = "button";
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", state.activePage === p.id ? "true" : "false");
+
+      var left = createEl("span", "nav-btn-left", p.label);
+      btn.appendChild(left);
+      if (counts[p.id]) {
+        btn.appendChild(createEl("span", "nav-count", counts[p.id]));
+      }
+      btn.addEventListener("click", function () {
+        state.activePage = p.id;
+        renderAll();
+      });
+      nav.appendChild(btn);
+    });
+  }
+
+  function renderTopbar() {
+    var topbar = document.getElementById("topbar");
+    topbar.textContent = "";
+    var r = state.report;
+    var pageObj = PAGES.filter(function (p) { return p.id === state.activePage; })[0] || PAGES[0];
+
+    topbar.appendChild(createEl("h1", "page-heading", pageObj.label));
+
+    var strip = createEl("div", "meta-strip");
+    var statusPill = createEl("span", "meta-pill status-" + r.run.status);
+    statusPill.appendChild(createEl("span", "status-dot"));
+    statusPill.appendChild(createEl("strong", "", STATUS_LABEL[r.run.status] || r.run.status));
+    strip.appendChild(statusPill);
+
+    var timePill = createEl("span", "meta-pill");
+    timePill.appendChild(createEl("span", "", "扫描时间 "));
+    timePill.appendChild(createEl("strong", "", r.run.finishedAtUtc + " (" + r.run.localOffset + ")"));
+    strip.appendChild(timePill);
+
+    var privPill = createEl("span", "meta-pill");
+    privPill.appendChild(createEl("span", "", "权限 "));
+    privPill.appendChild(createEl("strong", "", r.run.privilege === "elevated" ? "管理员" : (r.run.privilege === "simulated" ? "模拟环境" : "普通用户")));
+    strip.appendChild(privPill);
+
+    var scopePill = createEl("span", "meta-pill");
+    scopePill.appendChild(createEl("span", "", "范围 "));
+    scopePill.appendChild(createEl("strong", "", r.run.targetVolume + " · 仅元数据"));
+    strip.appendChild(scopePill);
+
+    topbar.appendChild(strip);
+
+    var demoSlot = document.getElementById("demo-badge-slot");
+    demoSlot.textContent = "";
+    if (r.run.isDemo) {
+      demoSlot.appendChild(createEl("div", "demo-banner", "演示数据 · 非真实磁盘扫描结果"));
+    }
+  }
+
+  function renderGlobalAlerts() {
+    var box = document.getElementById("global-alerts");
+    box.textContent = "";
+    var r = state.report;
+    var warnings = [].concat(r.run.warnings || [], r.reconciliation.warnings || [], r.coverage.truncationNotes || []);
+    warnings.forEach(function (w) {
+      var cls = r.reconciliation.negativeDifference ? "alert-card danger" : "alert-card warn";
+      box.appendChild(createEl("div", cls, w));
+    });
+  }
+
+  function renderOverview(root) {
+    var r = state.report;
+    var rec = r.reconciliation;
+
+    var grid = createEl("div", "kpi-grid");
+    var tiles = [
+      { label: "卷总容量", val: rec.capacityBytes, foot: "文件系统: " + (r.volume.fileSystem || "未知") },
+      { label: "卷已用空间", val: rec.usedBytes, foot: rec.usedPercent !== null ? ("使用率 " + rec.usedPercent.toFixed(2) + "%") : "使用率未知" },
+      { label: "卷总空闲 / 当前可用", val: rec.freeBytes, foot: "当前用户可用: " + formatBytes(rec.availableBytes) },
+      { label: "已解释文件分配量", val: rec.accountedBytes, foot: "唯一对象 " + r.coverage.uniqueObjects + " · 共享 " + formatBytes(rec.sharedBytes) },
+      { label: "尚未解释的卷差额", val: rec.differenceBytes, foot: "期间变化 " + formatBytes(rec.changeBytes) }
+    ];
+
+    tiles.forEach(function (t) {
+      var tile = createEl("div", "kpi-tile");
+      tile.appendChild(createEl("div", "kpi-label", t.label));
+      tile.appendChild(byteSpan(t.val, "kpi-value"));
+      tile.appendChild(createEl("div", "kpi-foot", t.foot));
+      grid.appendChild(tile);
+    });
+    root.appendChild(grid);
+
+    // macOS Storage Segmented Bar Card
+    var barCard = createEl("div", "card");
+    var hdr = createEl("div", "card-header");
+    hdr.appendChild(createEl("h2", "card-title", "存储分布总览（去重主账 + 卷差额）"));
+    hdr.appendChild(createEl("span", "card-sub", "12 类互斥汇总合计严格等于已解释分配量，禁止与应用页叠加"));
+    barCard.appendChild(hdr);
+
+    var chartsDisabled = window.__WINDISKLENS_DISABLE_CHARTS__ === true || location.search.indexOf("nochart=1") >= 0;
+    if (rec.negativeDifference) {
+      barCard.appendChild(createEl("div", "alert-card danger", "当前对账出现负差（" + formatBytes(rec.differenceBytes) + "），按规范已禁用占比条形图，请先查看下方明细与问题记录。"));
+    } else if (chartsDisabled) {
+      barCard.appendChild(createEl("div", "alert-card", "图表已处于离线降级模式，以下摘要与分类表仍完整可用。"));
+    } else {
+      try {
+        var usedBi = toBigInt(rec.usedBytes);
+        if (usedBi !== null && usedBi > 0n) {
+          var segments = (r.categories || [])
+            .filter(function (c) { return toBigInt(c.allocatedBytes) > 0n; })
+            .map(function (c) { return { name: c.code + " " + c.name, bytes: c.allocatedBytes }; });
+          var diffBi = toBigInt(rec.differenceBytes);
+          if (diffBi !== null && diffBi > 0n) {
+            segments.push({ name: "未解释卷差额", bytes: rec.differenceBytes });
+          }
+          var barWrap = createEl("div", "storage-bar-wrap");
+          var bar = createEl("div", "storage-bar");
+          var legend = createEl("div", "storage-legend");
+
+          segments.forEach(function (seg, idx) {
+            var segBi = toBigInt(seg.bytes);
+            var pct = Number(segBi * 10000n / usedBi) / 100;
+            var color = STORAGE_PALETTE[idx % STORAGE_PALETTE.length];
+            var piece = createEl("div", "storage-seg");
+            piece.style.width = Math.max(pct, 0.8) + "%";
+            piece.style.background = color;
+            piece.title = seg.name + "：" + formatBytes(seg.bytes) + "（" + formatRawBytes(seg.bytes) + "，占已用 " + pct.toFixed(2) + "%）";
+            bar.appendChild(piece);
+
+            var li = createEl("span", "legend-item");
+            var sw = createEl("span", "legend-swatch");
+            sw.style.background = color;
+            li.appendChild(sw);
+            li.appendChild(createEl("span", "", seg.name + " · "));
+            li.appendChild(byteSpan(seg.bytes));
+            legend.appendChild(li);
+          });
+
+          barWrap.appendChild(bar);
+          barWrap.appendChild(legend);
+          barCard.appendChild(barWrap);
+        }
+      } catch (e) {
+        barCard.appendChild(createEl("div", "alert-card", "图形渲染异常，已自动降级为表格展示。"));
+      }
+    }
+
+    // Expandable "How calculated & blind spots"
+    var calcBtn = createEl("button", "btn-ghost", state.expandedDetails.calc ? "收起口径与盲区说明" : "查看：每个数字怎么算？哪些地方没扫到？");
+    calcBtn.type = "button";
+    calcBtn.addEventListener("click", function () {
+      state.expandedDetails.calc = !state.expandedDetails.calc;
+      renderAll();
+    });
+    barCard.appendChild(calcBtn);
+
+    if (state.expandedDetails.calc) {
+      var panel = createEl("div", "detail-panel");
+      panel.appendChild(createEl("div", "", "对账公式：卷已用量 = 卷总容量 - 卷总空闲量；卷差额 = 卷已用量 - 已解释唯一文件分配量。"));
+      panel.appendChild(createEl("div", "", "覆盖统计：已枚举路径 " + r.coverage.scannedPaths + "，唯一对象 " + r.coverage.uniqueObjects + "，已扫目录 " + r.coverage.directoriesScanned + "，跳过目录 " + r.coverage.skippedDirectories + "，无法计量对象 " + r.coverage.unmeasurableObjects + "。"));
+      (r.coverage.sources || []).forEach(function (src) {
+        panel.appendChild(createEl("div", "", "采集源 [" + src.name + "]：" + src.status + "（范围：" + src.scope + "）" + (src.detail ? " — " + src.detail : "")));
+      });
+      barCard.appendChild(panel);
+    }
+    root.appendChild(barCard);
+
+    // 12 Categories Table
+    var catCard = createEl("div", "card");
+    catCard.appendChild(createEl("h2", "card-title", "12 类空间主账明细"));
+    var tw = createEl("div", "table-wrap");
+    var tbl = createEl("table");
+    var thead = createEl("thead");
+    var hr = createEl("tr");
+    ["编码", "主分类", "唯一对象数", "实际分配量", "处理边界"].forEach(function (h, i) {
+      var th = createEl("th", i === 2 || i === 3 ? "num" : "", h);
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    tbl.appendChild(thead);
+
+    var tbody = createEl("tbody");
+    (r.categories || []).slice().sort(function (a, b) {
+      var cmp = compareByteStrDesc(a.allocatedBytes, b.allocatedBytes);
+      return cmp !== 0 ? cmp : a.code.localeCompare(b.code);
+    }).forEach(function (c) {
+      var tr = createEl("tr");
+      tr.appendChild(createEl("td", "", c.code));
+      tr.appendChild(createEl("td", "", c.name));
+      tr.appendChild(createEl("td", "num", String(c.uniqueObjectCount)));
+      var tdBytes = createEl("td", "num");
+      tdBytes.appendChild(byteSpan(c.allocatedBytes));
+      tr.appendChild(tdBytes);
+      tr.appendChild(createEl("td", "", c.boundary));
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    tw.appendChild(tbl);
+    catCard.appendChild(tw);
+    root.appendChild(catCard);
+
+    // Top 5 priority checks
+    var top5Card = createEl("div", "card");
+    var t5h = createEl("div", "card-header");
+    t5h.appendChild(createEl("h2", "card-title", "优先检查前 5 项"));
+    t5h.appendChild(createEl("span", "card-sub", "按风险从低到高排序，实际释放量需人工处理后复扫确认"));
+    top5Card.appendChild(t5h);
+
+    var top5 = (r.recommendations || []).slice(0, 5);
+    if (top5.length === 0) {
+      top5Card.appendChild(createEl("div", "card-sub", "本次扫描暂无可生成的优先检查项。"));
+    } else {
+      var tw2 = createEl("div", "table-wrap");
+      var tbl2 = createEl("table");
+      var th2 = createEl("thead");
+      var hr2 = createEl("tr");
+      ["风险", "检查项", "候选规模", "预估上限", "人工入口"].forEach(function (h, i) {
+        hr2.appendChild(createEl("th", i === 2 || i === 3 ? "num" : "", h));
+      });
+      th2.appendChild(hr2);
+      tbl2.appendChild(th2);
+      var tb2 = createEl("tbody");
+      top5.forEach(function (item) {
+        var tr = createEl("tr");
+        var tdR = createEl("td");
+        tdR.appendChild(riskPill(item.risk));
+        tr.appendChild(tdR);
+        tr.appendChild(createEl("td", "", item.title));
+        var tdC = createEl("td", "num");
+        tdC.appendChild(byteSpan(item.candidateBytes));
+        tr.appendChild(tdC);
+        var tdU = createEl("td", "num");
+        tdU.appendChild(item.upperBoundBytes === null ? createEl("span", "", "不可估算") : byteSpan(item.upperBoundBytes));
+        tr.appendChild(tdU);
+        tr.appendChild(createEl("td", "", item.manualStep));
+        tb2.appendChild(tr);
+      });
+      tbl2.appendChild(tb2);
+      tw2.appendChild(tbl2);
+      top5Card.appendChild(tw2);
+    }
+    root.appendChild(top5Card);
+  }
+
+  function renderDirectories(root) {
+    var r = state.report;
+    var dirs = r.directories || [];
+    var fileById = {};
+    (r.files || []).forEach(function (f) { fileById[f.id] = f; });
+
+    var byParent = {};
+    var rootNodes = [];
+    dirs.forEach(function (d) {
+      if (!d.parentId) {
+        rootNodes.push(d);
+      } else {
+        if (!byParent[d.parentId]) byParent[d.parentId] = [];
+        byParent[d.parentId].push(d);
+      }
+    });
+    Object.keys(byParent).forEach(function (k) {
+      byParent[k].sort(function (a, b) {
+        var cmp = compareByteStrDesc(a.exclusiveBytes, b.exclusiveBytes);
+        return cmp !== 0 ? cmp : a.path.localeCompare(b.path);
+      });
+    });
+
+    var card = createEl("div", "card");
+    var hdr = createEl("div", "card-header");
+    hdr.appendChild(createEl("h2", "card-title", "目录分析（独占量 + 共享引用分离）"));
+    hdr.appendChild(createEl("span", "card-sub", "共享硬链接仅在虚拟“共享对象”节点计入一次，各目录独占量不含共享文件"));
+    card.appendChild(hdr);
+
+    var bar = createEl("div", "controls-bar");
+    var segMode = createEl("div", "segmented");
+    [
+      { id: "tree", label: "目录树下钻" },
+      { id: "top100", label: "前 100 大目录" }
+    ].forEach(function (m) {
+      var b = createEl("button", "seg-btn" + (state.dirViewMode === m.id ? " active" : ""), m.label);
+      b.type = "button";
+      b.addEventListener("click", function () { state.dirViewMode = m.id; renderAll(); });
+      segMode.appendChild(b);
+    });
+    bar.appendChild(segMode);
+    card.appendChild(bar);
+
+    function appendTopFilesDrawer(tbody, node, colSpan) {
+      var topKey = "dirTop:" + node.id;
+      if (!state.expandedDetails[topKey]) return;
+      var ids = (Array.isArray(node.topFileIds) ? node.topFileIds : []).slice(0, 20);
+      var dtr = createEl("tr");
+      var dtd = createEl("td");
+      dtd.colSpan = colSpan;
+      var panel = createEl("div", "detail-panel");
+      panel.appendChild(createEl("div", "", "目录内前 " + ids.length + " 大直属文件（最多展示 20 项）："));
+      ids.forEach(function (fid) {
+        var f = fileById[fid];
+        if (!f) return;
+        var line = createEl("div", "tree-row");
+        line.style.justifyContent = "space-between";
+        line.style.marginTop = "6px";
+        var left = createEl("span", "path-cell", f.path);
+        var right = createEl("span", "");
+        right.appendChild(byteSpan(f.allocatedBytes));
+        right.appendChild(createEl("span", "", " "));
+        right.appendChild(riskPill(f.risk));
+        line.appendChild(left);
+        line.appendChild(right);
+        panel.appendChild(line);
+      });
+      dtd.appendChild(panel);
+      dtr.appendChild(dtd);
+      tbody.appendChild(dtr);
+    }
+
+    var tw = createEl("div", "table-wrap");
+    var tbl = createEl("table");
+    var thead = createEl("thead");
+    var hr = createEl("tr");
+    var headers = state.dirViewMode === "top100"
+      ? ["排名", "目录路径", "独占子树量", "共享引用量", "文件数", "错误数", "操作"]
+      : ["目录路径", "独占子树量", "共享引用量", "文件数", "错误数", "操作"];
+    headers.forEach(function (h, i) {
+      var isNum = state.dirViewMode === "top100" ? (i >= 2 && i <= 5) : (i >= 1 && i <= 4);
+      hr.appendChild(createEl("th", isNum ? "num" : "", h));
+    });
+    thead.appendChild(hr);
+    tbl.appendChild(thead);
+
+    var tbody = createEl("tbody");
+
+    function appendActionButtons(tdAct, node) {
+      var topIds = (Array.isArray(node.topFileIds) ? node.topFileIds : []).filter(function (fid) { return !!fileById[fid]; });
+      if (topIds.length > 0) {
+        var topKey = "dirTop:" + node.id;
+        var tfBtn = createEl("button", "btn-ghost", state.expandedDetails[topKey] ? "收起文件" : "前20文件 (" + Math.min(topIds.length, 20) + ")");
+        tfBtn.type = "button";
+        tfBtn.style.marginRight = "6px";
+        tfBtn.addEventListener("click", function () {
+          state.expandedDetails[topKey] = !state.expandedDetails[topKey];
+          renderAll();
+        });
+        tdAct.appendChild(tfBtn);
+      }
+      if (!node.isVirtualShared) {
+        var cp = createEl("button", "btn-ghost", "复制路径");
+        cp.type = "button";
+        cp.addEventListener("click", function () { copyPath(node.path); });
+        tdAct.appendChild(cp);
+      }
+    }
+
+    if (state.dirViewMode === "top100") {
+      var ranked = dirs.filter(function (d) { return !d.isVirtualShared; }).slice().sort(function (a, b) {
+        var cmp = compareByteStrDesc(a.exclusiveBytes, b.exclusiveBytes);
+        return cmp !== 0 ? cmp : a.path.localeCompare(b.path);
+      }).slice(0, 100);
+
+      ranked.forEach(function (node, idx) {
+        var tr = createEl("tr");
+        tr.appendChild(createEl("td", "", "#" + (idx + 1)));
+        tr.appendChild(createEl("td", "path-cell", node.path));
+        var tdEx = createEl("td", "num");
+        tdEx.appendChild(byteSpan(node.exclusiveBytes));
+        tr.appendChild(tdEx);
+        var tdSh = createEl("td", "num");
+        tdSh.appendChild(byteSpan(node.sharedRefBytes));
+        tr.appendChild(tdSh);
+        tr.appendChild(createEl("td", "num", String(node.fileCount)));
+        tr.appendChild(createEl("td", "num", String(node.errorCount)));
+        var tdAct = createEl("td");
+        appendActionButtons(tdAct, node);
+        tr.appendChild(tdAct);
+        tbody.appendChild(tr);
+        appendTopFilesDrawer(tbody, node, 7);
+      });
+    } else {
+      function appendTree(node, indent) {
+        var children = byParent[node.id] || [];
+        var tr = createEl("tr");
+        var tdName = createEl("td");
+        var row = createEl("div", "tree-row");
+        row.style.paddingLeft = (indent * 18) + "px";
+        if (children.length > 0) {
+          var isOpen = state.expandedDirs[node.id] !== undefined ? state.expandedDirs[node.id] : (indent === 0);
+          var btn = createEl("button", "tree-toggle", isOpen ? "▾" : "▸");
+          btn.type = "button";
+          btn.addEventListener("click", function () {
+            state.expandedDirs[node.id] = !isOpen;
+            renderAll();
+          });
+          row.appendChild(btn);
+        } else {
+          row.appendChild(createEl("span", "tree-toggle", "·"));
+        }
+        var nameSpan = createEl("span", node.isVirtualShared ? "pill risk-protected" : "", node.name);
+        nameSpan.title = node.path;
+        row.appendChild(nameSpan);
+        tdName.appendChild(row);
+        tr.appendChild(tdName);
+
+        var tdEx = createEl("td", "num");
+        tdEx.appendChild(byteSpan(node.exclusiveBytes));
+        tr.appendChild(tdEx);
+
+        var tdSh = createEl("td", "num");
+        tdSh.appendChild(byteSpan(node.sharedRefBytes));
+        tr.appendChild(tdSh);
+
+        tr.appendChild(createEl("td", "num", String(node.fileCount)));
+        tr.appendChild(createEl("td", "num", String(node.errorCount)));
+
+        var tdAct = createEl("td");
+        appendActionButtons(tdAct, node);
+        tr.appendChild(tdAct);
+        tbody.appendChild(tr);
+        appendTopFilesDrawer(tbody, node, 6);
+
+        var shouldExpand = state.expandedDirs[node.id] !== undefined ? state.expandedDirs[node.id] : (indent === 0);
+        if (shouldExpand) {
+          children.forEach(function (ch) { appendTree(ch, indent + 1); });
+        }
+      }
+
+      rootNodes.forEach(function (rn) { appendTree(rn, 0); });
+    }
+
+    tbl.appendChild(tbody);
+    tw.appendChild(tbl);
+    card.appendChild(tw);
+    root.appendChild(card);
+  }
+
+  function renderApplications(root) {
+    var r = state.report;
+    var card = createEl("div", "card");
+    var hdr = createEl("div", "card-header");
+    hdr.appendChild(createEl("h2", "card-title", "应用空间聚合（与总览严格守恒）"));
+    hdr.appendChild(createEl("span", "card-sub", "所有应用行加特殊桶合计等于已解释分配量，点击行可查看分布路径与依据"));
+    card.appendChild(hdr);
+
+    var tw = createEl("div", "table-wrap");
+    var tbl = createEl("table");
+    var thead = createEl("thead");
+    var hr = createEl("tr");
+    ["产品", "版本", "主体", "个人/业务数据", "缓存", "日志", "其他", "合计", "依据"].forEach(function (h, i) {
+      hr.appendChild(createEl("th", i >= 2 && i <= 7 ? "num" : "", h));
+    });
+    thead.appendChild(hr);
+    tbl.appendChild(thead);
+
+    var tbody = createEl("tbody");
+    (r.applications || []).slice().sort(function (a, b) {
+      var cmp = compareByteStrDesc(a.totalBytes, b.totalBytes);
+      return cmp !== 0 ? cmp : a.productKey.localeCompare(b.productKey);
+    }).forEach(function (app) {
+      var tr = createEl("tr");
+      tr.appendChild(createEl("td", "", app.name));
+      tr.appendChild(createEl("td", "", app.version || "—"));
+      ["installBytes", "dataBytes", "cacheBytes", "logBytes", "otherBytes", "totalBytes"].forEach(function (k) {
+        var td = createEl("td", "num");
+        td.appendChild(byteSpan(app[k]));
+        tr.appendChild(td);
+      });
+      var tdBtn = createEl("td");
+      var btn = createEl("button", "btn-ghost", state.expandedDetails["app:" + app.productKey] ? "收起" : "查看依据");
+      btn.type = "button";
+      btn.addEventListener("click", function () {
+        state.expandedDetails["app:" + app.productKey] = !state.expandedDetails["app:" + app.productKey];
+        renderAll();
+      });
+      tdBtn.appendChild(btn);
+      tr.appendChild(tdBtn);
+      tbody.appendChild(tr);
+
+      if (state.expandedDetails["app:" + app.productKey]) {
+        var dtr = createEl("tr");
+        var dtd = createEl("td");
+        dtd.colSpan = 9;
+        var panel = createEl("div", "detail-panel");
+        panel.appendChild(createEl("div", "", "产品键：" + app.productKey + " · 范围：" + app.userScope));
+        panel.appendChild(createEl("div", "", "命中规则/证据：" + ((app.evidence || []).join("、") || "无")));
+        panel.appendChild(createEl("div", "", "主要路径：" + ((app.paths || []).join(" | ") || "无")));
+        dtd.appendChild(panel);
+        dtr.appendChild(dtd);
+        tbody.appendChild(dtr);
+      }
+    });
+    tbl.appendChild(tbody);
+    tw.appendChild(tbl);
+    card.appendChild(tw);
+    root.appendChild(card);
+  }
+
+  function renderSystem(root) {
+    var r = state.report;
+    var card = createEl("div", "card");
+    var hdr = createEl("div", "card-header");
+    hdr.appendChild(createEl("h2", "card-title", "系统空间解释与旁证"));
+    hdr.appendChild(createEl("span", "card-sub", "严格区分主账实测与系统旁证，旁证不额外加回卷总量"));
+    card.appendChild(hdr);
+
+    var tw = createEl("div", "table-wrap");
+    var tbl = createEl("table");
+    var thead = createEl("thead");
+    var hr = createEl("tr");
+    ["系统项", "口径来源", "状态", "规模", "是否已在主账", "说明与系统设置入口"].forEach(function (h, i) {
+      hr.appendChild(createEl("th", i === 3 ? "num" : "", h));
+    });
+    thead.appendChild(hr);
+    tbl.appendChild(thead);
+
+    var tbody = createEl("tbody");
+    (r.systemFacts || []).forEach(function (sf) {
+      var tr = createEl("tr");
+      tr.appendChild(createEl("td", "", sf.name));
+      tr.appendChild(createEl("td", "", sf.source));
+      tr.appendChild(createEl("td", "", sf.status));
+      var tdB = createEl("td", "num");
+      tdB.appendChild(byteSpan(sf.bytes));
+      tr.appendChild(tdB);
+      tr.appendChild(createEl("td", "", sf.includedInMainLedger ? "已在主账（勿重复加）" : "独立旁证（不加主账）"));
+      var tdNote = createEl("td");
+      tdNote.appendChild(createEl("div", "", sf.note));
+      if (sf.manualPath) {
+        tdNote.appendChild(createEl("div", "card-sub", "手动入口：" + sf.manualPath));
+      }
+      tr.appendChild(tdNote);
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    tw.appendChild(tbl);
+    card.appendChild(tw);
+    root.appendChild(card);
+  }
+
+  function renderResiduals(root) {
+    var r = state.report;
+    var card = createEl("div", "card");
+    var hdr = createEl("div", "card-header");
+    hdr.appendChild(createEl("h2", "card-title", "疑似卸载残留核查"));
+    hdr.appendChild(createEl("span", "card-sub", "残留置信度与数据风险相互独立：高置信卸载仍可能包含高价值个人数据"));
+    card.appendChild(hdr);
+
+    var lowCount = (r.residuals || []).filter(function (x) { return x.status === "low"; }).length;
+    if (lowCount > 0) {
+      var toggle = createEl("button", "btn-ghost", state.showLowResiduals ? "折叠弱线索 (" + lowCount + ")" : "展开弱线索 (" + lowCount + ")");
+      toggle.type = "button";
+      toggle.style.marginBottom = "12px";
+      toggle.addEventListener("click", function () {
+        state.showLowResiduals = !state.showLowResiduals;
+        renderAll();
+      });
+      card.appendChild(toggle);
+    }
+
+    var visible = (r.residuals || []).filter(function (x) {
+      return state.showLowResiduals || x.status !== "low";
+    });
+
+    if (visible.length === 0) {
+      card.appendChild(createEl("div", "card-sub", "当前条件下无需要展示的疑似残留记录。"));
+    } else {
+      var tw = createEl("div", "table-wrap");
+      var tbl = createEl("table");
+      var thead = createEl("thead");
+      var hr = createEl("tr");
+      ["产品与版本", "目录", "规模", "置信等级", "数据风险", "证据详情"].forEach(function (h, i) {
+        hr.appendChild(createEl("th", i === 2 ? "num" : "", h));
+      });
+      thead.appendChild(hr);
+      tbl.appendChild(thead);
+
+      var tbody = createEl("tbody");
+      visible.forEach(function (res) {
+        var tr = createEl("tr");
+        tr.appendChild(createEl("td", "", res.productName + (res.version ? " (" + res.version + ")" : "")));
+        tr.appendChild(createEl("td", "path-cell", res.directoryPath));
+        var tdB = createEl("td", "num");
+        tdB.appendChild(byteSpan(res.allocatedBytes));
+        tr.appendChild(tdB);
+        var tdS = createEl("td");
+        var rm = RESIDUAL_META[res.status] || RESIDUAL_META.insufficient;
+        tdS.appendChild(createEl("span", "pill " + rm.cls, rm.label));
+        tr.appendChild(tdS);
+        var tdR = createEl("td");
+        tdR.appendChild(riskPill(res.risk));
+        tr.appendChild(tdR);
+
+        var tdEv = createEl("td");
+        tdEv.appendChild(createEl("div", "", "正证据：" + ((res.support || []).join("、") || "无")));
+        tdEv.appendChild(createEl("div", "", "反证据：" + ((res.against || []).join("、") || "无")));
+        tdEv.appendChild(createEl("div", "", "缺失项：" + ((res.missing || []).join("、") || "无")));
+        if (res.retainNotice) {
+          tdEv.appendChild(createEl("div", "card-sub", "保留提醒：" + res.retainNotice));
+        }
+        tr.appendChild(tdEv);
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody);
+      tw.appendChild(tbl);
+      card.appendChild(tw);
+    }
+    root.appendChild(card);
+  }
+
+  function renderFiles(root) {
+    var r = state.report;
+    var th = r.coverage.thresholds || {};
+
+    var summaryCard = createEl("div", "card");
+    summaryCard.appendChild(createEl("h2", "card-title", "全盘大文件阈值统计（重叠视图，禁止累加）"));
+    var grid = createEl("div", "kpi-grid");
+    [
+      { label: "≥ 100 MiB（全盘独立统计）", item: th.gte100MiB },
+      { label: "≥ 500 MiB（全盘独立统计）", item: th.gte500MiB },
+      { label: "≥ 1 GiB（全盘独立统计）", item: th.gte1GiB }
+    ].forEach(function (b) {
+      var tile = createEl("div", "kpi-tile");
+      tile.appendChild(createEl("div", "kpi-label", b.label));
+      tile.appendChild(byteSpan(b.item ? b.item.allocatedBytes : "0", "kpi-value"));
+      tile.appendChild(createEl("div", "kpi-foot", "对象数：" + (b.item ? b.item.count : 0)));
+      grid.appendChild(tile);
+    });
+    summaryCard.appendChild(grid);
+    root.appendChild(summaryCard);
+
+    var listCard = createEl("div", "card");
+    var hdr = createEl("div", "card-header");
+    hdr.appendChild(createEl("h2", "card-title", "大文件排行"));
+    hdr.appendChild(createEl("span", "card-sub", "注意：以下筛选仅作用于已导出的排行记录（前 100），不代表全盘所有匹配文件"));
+    listCard.appendChild(hdr);
+
+    var bar = createEl("div", "controls-bar");
+    var segRank = createEl("div", "segmented");
+    [
+      { id: "allocated", label: "按实际分配量" },
+      { id: "logical", label: "按逻辑大小" }
+    ].forEach(function (m) {
+      var b = createEl("button", "seg-btn" + (state.fileRankMode === m.id ? " active" : ""), m.label);
+      b.type = "button";
+      b.addEventListener("click", function () { state.fileRankMode = m.id; renderAll(); });
+      segRank.appendChild(b);
+    });
+    bar.appendChild(segRank);
+
+    var segSize = createEl("div", "segmented");
+    [
+      { id: "all", label: "全部" },
+      { id: "100m", label: "≥100 MiB" },
+      { id: "500m", label: "≥500 MiB" },
+      { id: "1g", label: "≥1 GiB" }
+    ].forEach(function (m) {
+      var b = createEl("button", "seg-btn" + (state.fileSizeFilter === m.id ? " active" : ""), m.label);
+      b.type = "button";
+      b.addEventListener("click", function () { state.fileSizeFilter = m.id; renderAll(); });
+      segSize.appendChild(b);
+    });
+    bar.appendChild(segSize);
+
+    var tbody = createEl("tbody");
+    function renderFileRows() {
+      tbody.textContent = "";
+      var minBytes = 0n;
+      if (state.fileSizeFilter === "100m") minBytes = 104857600n;
+      else if (state.fileSizeFilter === "500m") minBytes = 524288000n;
+      else if (state.fileSizeFilter === "1g") minBytes = 1073741824n;
+
+      var q = state.fileSearch.trim().toLowerCase();
+      var requiredList = state.fileRankMode === "allocated" ? "topAllocated" : "topLogical";
+      var rows = (r.files || []).filter(function (f) {
+        if (Array.isArray(f.lists) && f.lists.indexOf(requiredList) < 0) return false;
+        var keyField = state.fileRankMode === "allocated" ? f.allocatedBytes : f.logicalBytes;
+        var bi = toBigInt(keyField);
+        if (bi === null) return false;
+        if (bi < minBytes) return false;
+        if (q) {
+          var hay = (f.path + " " + (f.extension || "") + " " + (f.productKey || "")).toLowerCase();
+          if (hay.indexOf(q) < 0) return false;
+        }
+        return true;
+      }).sort(function (a, b) {
+        var cmp = compareByteStrDesc(
+          state.fileRankMode === "allocated" ? a.allocatedBytes : a.logicalBytes,
+          state.fileRankMode === "allocated" ? b.allocatedBytes : b.logicalBytes
+        );
+        return cmp !== 0 ? cmp : a.path.localeCompare(b.path);
+      }).slice(0, 100);
+
+      rows.forEach(function (f) {
+        var tr = createEl("tr");
+        tr.appendChild(createEl("td", "path-cell", f.path));
+        var tdA = createEl("td", "num");
+        tdA.appendChild(byteSpan(f.allocatedBytes));
+        tr.appendChild(tdA);
+        var tdL = createEl("td", "num");
+        tdL.appendChild(byteSpan(f.logicalBytes));
+        tr.appendChild(tdL);
+        var tdT = createEl("td");
+        (f.tags || []).forEach(function (t) { tdT.appendChild(createEl("span", "tag-chip", t)); });
+        tr.appendChild(tdT);
+        var tdR = createEl("td");
+        tdR.appendChild(riskPill(f.risk));
+        tr.appendChild(tdR);
+        var tdOp = createEl("td");
+        var cp = createEl("button", "btn-ghost", "复制路径");
+        cp.type = "button";
+        cp.addEventListener("click", function () { copyPath(f.path); });
+        tdOp.appendChild(cp);
+        tr.appendChild(tdOp);
+        tbody.appendChild(tr);
+      });
+    }
+
+    var input = createEl("input", "search-input");
+    input.type = "search";
+    input.placeholder = "按路径、扩展名或应用筛选…";
+    input.value = state.fileSearch;
+    input.addEventListener("input", function (e) {
+      state.fileSearch = e.target.value;
+      renderFileRows();
+    });
+    bar.appendChild(input);
+    listCard.appendChild(bar);
+
+    var tw = createEl("div", "table-wrap");
+    var tbl = createEl("table");
+    var thead = createEl("thead");
+    var hr = createEl("tr");
+    ["文件路径", "实际分配量", "逻辑大小", "属性与标签", "风险", "操作"].forEach(function (h, i) {
+      hr.appendChild(createEl("th", i === 1 || i === 2 ? "num" : "", h));
+    });
+    thead.appendChild(hr);
+    tbl.appendChild(thead);
+
+    renderFileRows();
+    tbl.appendChild(tbody);
+    tw.appendChild(tbl);
+    listCard.appendChild(tw);
+    root.appendChild(listCard);
+  }
+
+  function renderRecommendations(root) {
+    var r = state.report;
+    var sum = r.recommendationSummary || {};
+
+    var sumCard = createEl("div", "card");
+    sumCard.appendChild(createEl("h2", "card-title", "去重估算上限汇总（并集计算）"));
+    if (sum.unionDedupAvailable) {
+      sumCard.appendChild(createEl("div", "card-sub", "以下为跨建议对象并集去重后的保守上限；未人工处理前实际释放量始终未知。"));
+      var grid = createEl("div", "kpi-grid");
+      grid.style.marginTop = "12px";
+      var t1 = createEl("div", "kpi-tile");
+      t1.appendChild(createEl("div", "kpi-label", "低风险可检查上限（已去重）"));
+      t1.appendChild(byteSpan(sum.lowRiskUpperBoundBytes, "kpi-value"));
+      grid.appendChild(t1);
+
+      var t2 = createEl("div", "kpi-tile");
+      t2.appendChild(createEl("div", "kpi-label", "全部可估算项并集上限"));
+      t2.appendChild(byteSpan(sum.allEstimableUpperBoundBytes, "kpi-value"));
+      grid.appendChild(t2);
+      sumCard.appendChild(grid);
+    } else {
+      sumCard.appendChild(createEl("div", "alert-card warn", sum.disabledReason || "无法保证跨建议去重关系，已隐藏全盘合并上限。"));
+    }
+    root.appendChild(sumCard);
+
+    var card = createEl("div", "card");
+    card.appendChild(createEl("h2", "card-title", "分层处理建议（低 → 中 → 高 → 受保护 → 未知）"));
+    var tw = createEl("div", "table-wrap");
+    var tbl = createEl("table");
+    var thead = createEl("thead");
+    var hr = createEl("tr");
+    ["风险", "建议项", "候选规模", "估算上限", "可能影响与不确定性", "推荐人工入口"].forEach(function (h, i) {
+      hr.appendChild(createEl("th", i === 2 || i === 3 ? "num" : "", h));
+    });
+    thead.appendChild(hr);
+    tbl.appendChild(thead);
+
+    var tbody = createEl("tbody");
+    (r.recommendations || []).forEach(function (rec) {
+      var tr = createEl("tr");
+      var tdR = createEl("td");
+      tdR.appendChild(riskPill(rec.risk));
+      tr.appendChild(tdR);
+      var tdT = createEl("td");
+      tdT.appendChild(createEl("div", "", rec.title));
+      tdT.appendChild(createEl("div", "card-sub", "范围：" + rec.scopeRef));
+      tr.appendChild(tdT);
+      var tdC = createEl("td", "num");
+      tdC.appendChild(byteSpan(rec.candidateBytes));
+      tr.appendChild(tdC);
+      var tdU = createEl("td", "num");
+      tdU.appendChild(rec.upperBoundBytes === null ? createEl("span", "", "不可估算") : byteSpan(rec.upperBoundBytes));
+      tr.appendChild(tdU);
+      var tdImp = createEl("td");
+      tdImp.appendChild(createEl("div", "", "影响：" + rec.impact));
+      tdImp.appendChild(createEl("div", "card-sub", "不确定性：" + rec.uncertainty));
+      tr.appendChild(tdImp);
+      tr.appendChild(createEl("td", "", rec.manualStep));
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    tw.appendChild(tbl);
+    card.appendChild(tw);
+    root.appendChild(card);
+
+    // Issues summary section
+    if ((r.issuesSummary || []).length > 0) {
+      var issCard = createEl("div", "card");
+      issCard.appendChild(createEl("h2", "card-title", "扫描受限与问题汇总"));
+      var twi = createEl("div", "table-wrap");
+      var tbli = createEl("table");
+      var theadi = createEl("thead");
+      var hri = createEl("tr");
+      ["阶段", "原因", "错误码", "次数", "样本路径"].forEach(function (h, i) {
+        hri.appendChild(createEl("th", i === 3 ? "num" : "", h));
+      });
+      theadi.appendChild(hri);
+      tbli.appendChild(theadi);
+      var tbi = createEl("tbody");
+      r.issuesSummary.forEach(function (iss) {
+        var tr = createEl("tr");
+        tr.appendChild(createEl("td", "", iss.stage));
+        tr.appendChild(createEl("td", "", iss.reason));
+        tr.appendChild(createEl("td", "", iss.errorCode === null || iss.errorCode === undefined ? "—" : String(iss.errorCode)));
+        tr.appendChild(createEl("td", "num", String(iss.count) + (iss.truncated ? "（已截断）" : "")));
+        var samplePaths = (iss.samples || []).map(function (s) { return s.path; }).join(" ; ");
+        tr.appendChild(createEl("td", "path-cell", samplePaths));
+        tbi.appendChild(tr);
+      });
+      tbli.appendChild(tbi);
+      twi.appendChild(tbli);
+      issCard.appendChild(twi);
+      root.appendChild(issCard);
+    }
+  }
+
+  function renderAll() {
+    renderNav();
+    renderTopbar();
+    renderGlobalAlerts();
+    var root = document.getElementById("view-root");
+    root.textContent = "";
+    if (state.activePage === "overview") renderOverview(root);
+    else if (state.activePage === "directories") renderDirectories(root);
+    else if (state.activePage === "applications") renderApplications(root);
+    else if (state.activePage === "system") renderSystem(root);
+    else if (state.activePage === "residuals") renderResiduals(root);
+    else if (state.activePage === "files") renderFiles(root);
+    else if (state.activePage === "recommendations") renderRecommendations(root);
+  }
+
+  try {
+    state.report = decodePayload();
+    renderAll();
+  } catch (err) {
+    var root = document.getElementById("view-root");
+    if (root) {
+      root.textContent = "报告数据解析失败：" + String(err);
+    }
+  }
+})();
+
+  </script>
+</body>
+</html>

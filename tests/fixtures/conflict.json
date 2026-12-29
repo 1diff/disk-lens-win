@@ -1,0 +1,684 @@
+{
+  "expectedReport": {
+    "schemaVersion": "1.0.0",
+    "engineVersion": "1.0.0",
+    "ruleVersion": "2026.12.29.1",
+    "run": {
+      "runId": "20261229-091000-conf03",
+      "mode": "fixture",
+      "status": "partial",
+      "exitCode": 2,
+      "isDemo": true,
+      "privilege": "simulated",
+      "targetVolume": "C:\\",
+      "startedAtUtc": "2026-12-29T01:00:00Z",
+      "finishedAtUtc": "2026-12-29T01:01:12Z",
+      "localOffset": "+08:00",
+      "platform": "Windows 10 22H2 (Simulated Fixture)",
+      "engineVersion": "1.0.0",
+      "ruleVersion": "2026.12.29.1",
+      "warnings": [
+        "存在跨产品归属冲突及卸载反证，相关对象已保守归入未知或证据不足"
+      ]
+    },
+    "volume": {
+      "driveLetter": "C:",
+      "volumeSerial": "00000000A1B2C3D4",
+      "fileSystem": "NTFS",
+      "methodology": "Win32_LogicalDisk+GetDiskFreeSpaceExW",
+      "quotaAffected": false,
+      "start": {
+        "timestampUtc": "2026-12-29T01:00:00Z",
+        "source": "Win32_LogicalDisk",
+        "volumeSerial": "00000000A1B2C3D4",
+        "fileSystem": "NTFS",
+        "capacityBytes": "274877906944",
+        "freeBytes": "8589934592",
+        "availableBytes": "8589934592",
+        "quotaLimited": false,
+        "warnings": []
+      },
+      "end": {
+        "timestampUtc": "2026-12-29T01:01:12Z",
+        "source": "Win32_LogicalDisk",
+        "volumeSerial": "00000000A1B2C3D4",
+        "fileSystem": "NTFS",
+        "capacityBytes": "274877906944",
+        "freeBytes": "8589934592",
+        "availableBytes": "8589934592",
+        "quotaLimited": false,
+        "warnings": []
+      }
+    },
+    "reconciliation": {
+      "capacityBytes": "274877906944",
+      "freeBytes": "8589934592",
+      "availableBytes": "8589934592",
+      "usedBytes": "266287972352",
+      "usedPercent": 96.88,
+      "accountedBytes": "261993005056",
+      "differenceBytes": "4294967296",
+      "changeBytes": "0",
+      "unknownPurposeBytes": "4294967296",
+      "sharedBytes": "2147483648",
+      "negativeDifference": false,
+      "warnings": []
+    },
+    "coverage": {
+      "sources": [
+        {
+          "name": "uninstallRegistry",
+          "status": "ok",
+          "scope": "machine+currentUser",
+          "detail": "模拟完整采集"
+        },
+        {
+          "name": "appxPackages",
+          "status": "ok",
+          "scope": "currentUser",
+          "detail": "模拟完整采集"
+        },
+        {
+          "name": "activities",
+          "status": "ok",
+          "scope": "currentUser",
+          "detail": "仅采集映像路径"
+        }
+      ],
+      "scannedPaths": 44012,
+      "uniqueObjects": 43838,
+      "directoriesScanned": 5120,
+      "skippedDirectories": 18,
+      "unmeasurableObjects": 6,
+      "issueCount": 24,
+      "truncated": false,
+      "truncationNotes": [],
+      "thresholds": {
+        "gte100MiB": {
+          "count": 112,
+          "allocatedBytes": "158913789952"
+        },
+        "gte500MiB": {
+          "count": 41,
+          "allocatedBytes": "126701535232"
+        },
+        "gte1GiB": {
+          "count": 19,
+          "allocatedBytes": "103079215104"
+        }
+      }
+    },
+    "categories": [
+      {
+        "code": "01",
+        "name": "操作系统",
+        "uniqueObjectCount": 14200,
+        "allocatedBytes": "49392123904",
+        "boundary": "仅说明，禁止直接删除系统组件、驱动或安装维护存储"
+      },
+      {
+        "code": "02",
+        "name": "系统特殊文件",
+        "uniqueObjectCount": 3,
+        "allocatedBytes": "17179869184",
+        "boundary": "说明功能及 Windows 系统设置入口，不建议直接删文件"
+      },
+      {
+        "code": "03",
+        "name": "系统备份与恢复",
+        "uniqueObjectCount": 0,
+        "allocatedBytes": "0",
+        "boundary": "提醒删除将失去系统回退或恢复能力，应走 Windows 存储设置"
+      },
+      {
+        "code": "04",
+        "name": "应用主体",
+        "uniqueObjectCount": 4120,
+        "allocatedBytes": "36507222016",
+        "boundary": "由 Windows 已安装应用管理界面维护，不建议直接删安装目录"
+      },
+      {
+        "code": "05",
+        "name": "应用数据",
+        "uniqueObjectCount": 8340,
+        "allocatedBytes": "69793218560",
+        "boundary": "按高价值数据保护，包含聊天、账户、存档、数据库与配置"
+      },
+      {
+        "code": "06",
+        "name": "个人文件",
+        "uniqueObjectCount": 2910,
+        "allocatedBytes": "62277025792",
+        "boundary": "由用户手动复核价值，扩展名不决定文件是否有用"
+      },
+      {
+        "code": "07",
+        "name": "应用缓存",
+        "uniqueObjectCount": 11200,
+        "allocatedBytes": "12884901888",
+        "boundary": "需先确认离线用途，并优先通过应用内置清理入口处理"
+      },
+      {
+        "code": "08",
+        "name": "临时文件",
+        "uniqueObjectCount": 1980,
+        "allocatedBytes": "6442450944",
+        "boundary": "需进一步筛选，安装中或用途不明确时保持待确认"
+      },
+      {
+        "code": "09",
+        "name": "日志与错误报告",
+        "uniqueObjectCount": 640,
+        "allocatedBytes": "2147483648",
+        "boundary": "可能包含排障价值，清理前先确认近期无故障排查需求"
+      },
+      {
+        "code": "10",
+        "name": "疑似卸载遗留的其他文件",
+        "uniqueObjectCount": 0,
+        "allocatedBytes": "0",
+        "boundary": "仅供人工复核，不等于可直接删除"
+      },
+      {
+        "code": "11",
+        "name": "回收站",
+        "uniqueObjectCount": 35,
+        "allocatedBytes": "1073741824",
+        "boundary": "提醒清空将彻底失去原位置恢复入口"
+      },
+      {
+        "code": "12",
+        "name": "未知用途",
+        "uniqueObjectCount": 410,
+        "allocatedBytes": "4294967296",
+        "boundary": "已计量但无明确用途或证据冲突，不给删除建议"
+      }
+    ],
+    "directories": [
+      {
+        "id": "d1",
+        "parentId": null,
+        "name": "C:\\",
+        "path": "C:\\",
+        "depth": 0,
+        "isVirtualShared": false,
+        "exclusiveBytes": "259845521408",
+        "sharedRefBytes": "4294967296",
+        "fileCount": 43800,
+        "errorCount": 6,
+        "coverageStatus": "complete",
+        "topFileIds": [
+          "f2"
+        ]
+      },
+      {
+        "id": "d2",
+        "parentId": "d1",
+        "name": "Users",
+        "path": "C:\\Users",
+        "depth": 1,
+        "isVirtualShared": false,
+        "exclusiveBytes": "148176371712",
+        "sharedRefBytes": "0",
+        "fileCount": 21000,
+        "errorCount": 0,
+        "coverageStatus": "complete",
+        "topFileIds": []
+      },
+      {
+        "id": "d3",
+        "parentId": "d2",
+        "name": "Alice",
+        "path": "C:\\Users\\Alice",
+        "depth": 2,
+        "isVirtualShared": false,
+        "exclusiveBytes": "148176371712",
+        "sharedRefBytes": "0",
+        "fileCount": 21000,
+        "errorCount": 0,
+        "coverageStatus": "complete",
+        "topFileIds": [
+          "f1",
+          "f3",
+          "f4"
+        ]
+      },
+      {
+        "id": "d17",
+        "parentId": "d3",
+        "name": "SampleChatData_v2",
+        "path": "C:\\Users\\Alice\\Documents\\SampleChatData_v2",
+        "depth": 3,
+        "isVirtualShared": false,
+        "exclusiveBytes": "2147483648",
+        "sharedRefBytes": "0",
+        "fileCount": 14,
+        "errorCount": 0,
+        "coverageStatus": "complete",
+        "topFileIds": []
+      },
+      {
+        "id": "d4",
+        "parentId": "d1",
+        "name": "Windows",
+        "path": "C:\\Windows",
+        "depth": 1,
+        "isVirtualShared": false,
+        "exclusiveBytes": "64424509440",
+        "sharedRefBytes": "4294967296",
+        "fileCount": 15200,
+        "errorCount": 6,
+        "coverageStatus": "complete",
+        "topFileIds": []
+      },
+      {
+        "id": "d5",
+        "parentId": "d1",
+        "name": "Program Files",
+        "path": "C:\\Program Files",
+        "depth": 1,
+        "isVirtualShared": false,
+        "exclusiveBytes": "36507222016",
+        "sharedRefBytes": "0",
+        "fileCount": 4120,
+        "errorCount": 0,
+        "coverageStatus": "complete",
+        "topFileIds": []
+      },
+      {
+        "id": "d6",
+        "parentId": "d1",
+        "name": "根目录系统与未知文件",
+        "path": "C:\\(root)",
+        "depth": 1,
+        "isVirtualShared": false,
+        "exclusiveBytes": "10737418240",
+        "sharedRefBytes": "0",
+        "fileCount": 3480,
+        "errorCount": 0,
+        "coverageStatus": "complete",
+        "topFileIds": []
+      },
+      {
+        "id": "d_shared",
+        "parentId": "d1",
+        "name": "共享对象（硬链接去重节点）",
+        "path": "<SHARED_OBJECTS>",
+        "depth": 1,
+        "isVirtualShared": true,
+        "exclusiveBytes": "2147483648",
+        "sharedRefBytes": "0",
+        "fileCount": 38,
+        "errorCount": 0,
+        "coverageStatus": "virtual",
+        "topFileIds": []
+      }
+    ],
+    "applications": [
+      {
+        "productKey": "__unassigned__",
+        "name": "无应用归属（系统、个人或通用文件）",
+        "version": null,
+        "userScope": "system",
+        "installBytes": "35433480192",
+        "dataBytes": "35433480192",
+        "cacheBytes": "8589934592",
+        "logBytes": "1073741824",
+        "otherBytes": "138512695296",
+        "totalBytes": "219043332096",
+        "evidence": [
+          "protect.windows.root.v1",
+          "generic.personal.documents.v1"
+        ],
+        "paths": [
+          "C:\\Windows",
+          "C:\\Users\\Alice\\Documents"
+        ],
+        "isSpecialBucket": true
+      },
+      {
+        "productKey": "sample.chat",
+        "name": "示例聊天应用",
+        "version": "3.0",
+        "userScope": "currentUser",
+        "installBytes": "1073741824",
+        "dataBytes": "34359738368",
+        "cacheBytes": "4294967296",
+        "logBytes": "1073741824",
+        "otherBytes": "0",
+        "totalBytes": "40802189312",
+        "evidence": [
+          "sample.chat.install.v1",
+          "sample.chat.data.v1",
+          "sample.chat.cache.v1",
+          "sample.chat.logs.v1"
+        ],
+        "paths": [
+          "C:\\Program Files\\SampleVendor\\SampleChat",
+          "C:\\Users\\Alice\\Documents\\SampleChatData",
+          "C:\\Users\\Alice\\AppData\\Local\\SampleVendor\\SampleChat\\Cache"
+        ],
+        "isSpecialBucket": false
+      },
+      {
+        "productKey": "__shared_or_conflict__",
+        "name": "共享对象或归属冲突",
+        "version": null,
+        "userScope": "system",
+        "installBytes": "0",
+        "dataBytes": "0",
+        "cacheBytes": "0",
+        "logBytes": "0",
+        "otherBytes": "2147483648",
+        "totalBytes": "2147483648",
+        "evidence": [
+          "hardlink_dedup"
+        ],
+        "paths": [
+          "<SHARED_OBJECTS>"
+        ],
+        "isSpecialBucket": true
+      }
+    ],
+    "systemFacts": [
+      {
+        "id": "sf_winsxs",
+        "name": "WinSxS 组件存储（含共享硬链接）",
+        "source": "mainLedger+NTFS",
+        "timestampUtc": "2026-12-29T01:01:12Z",
+        "status": "ok",
+        "bytes": "49392123904",
+        "includedInMainLedger": true,
+        "note": "共享硬链接已去重，严禁直接删除目录。",
+        "manualPath": "设置 -> 系统 -> 存储 -> 临时文件"
+      },
+      {
+        "id": "sf_special",
+        "name": "休眠与分页文件 (hiberfil / pagefile)",
+        "source": "mainLedger",
+        "timestampUtc": "2026-12-29T01:01:12Z",
+        "status": "ok",
+        "bytes": "17179869184",
+        "includedInMainLedger": true,
+        "note": "关联快速启动与虚拟内存，不建议一律关闭。",
+        "manualPath": "控制面板 -> 系统 -> 高级系统设置"
+      },
+      {
+        "id": "sf_vss",
+        "name": "系统还原点与卷影副本",
+        "source": "systemPolicyP0",
+        "timestampUtc": "2026-12-29T01:01:12Z",
+        "status": "notRequested",
+        "bytes": null,
+        "includedInMainLedger": false,
+        "note": "P0 不自动执行 vssadmin，且不将所有差额归因于还原点。",
+        "manualPath": "控制面板 -> 系统 -> 系统保护"
+      }
+    ],
+    "files": [
+      {
+        "id": "f1",
+        "objectKey": "00000000A1B2C3D4:0001",
+        "path": "C:\\Users\\Alice\\Documents\\SampleChatData\\msg_history.db",
+        "name": "msg_history.db",
+        "extension": ".db",
+        "directoryId": "d3",
+        "allocatedBytes": "19327352832",
+        "logicalBytes": "19327352832",
+        "allocationSource": "FileStandardInfo.AllocationSize",
+        "category": "05",
+        "productKey": "sample.chat",
+        "tags": [
+          "large",
+          "userContent"
+        ],
+        "risk": "high",
+        "evidenceIds": [
+          "sample.chat.data.v1"
+        ],
+        "lists": [
+          "topAllocated",
+          "topLogical"
+        ],
+        "linkCount": 1,
+        "observedPaths": [
+          "C:\\Users\\Alice\\Documents\\SampleChatData\\msg_history.db"
+        ]
+      },
+      {
+        "id": "f2",
+        "objectKey": "00000000A1B2C3D4:0002",
+        "path": "C:\\hiberfil.sys",
+        "name": "hiberfil.sys",
+        "extension": ".sys",
+        "directoryId": "d1",
+        "allocatedBytes": "10737418240",
+        "logicalBytes": "10737418240",
+        "allocationSource": "FileStandardInfo.AllocationSize",
+        "category": "02",
+        "productKey": null,
+        "tags": [
+          "large",
+          "protected"
+        ],
+        "risk": "protected",
+        "evidenceIds": [
+          "protect.system.hiberfil.v1"
+        ],
+        "lists": [
+          "topAllocated",
+          "topLogical"
+        ],
+        "linkCount": 1,
+        "observedPaths": [
+          "C:\\hiberfil.sys"
+        ]
+      },
+      {
+        "id": "f3",
+        "objectKey": "00000000A1B2C3D4:0003",
+        "path": "C:\\Users\\Alice\\AppData\\Local\\SampleVendor\\SampleChat\\Cache\\media_cache.dat",
+        "name": "media_cache.dat",
+        "extension": ".dat",
+        "directoryId": "d3",
+        "allocatedBytes": "3221225472",
+        "logicalBytes": "3221225472",
+        "allocationSource": "FileStandardInfo.AllocationSize",
+        "category": "07",
+        "productKey": "sample.chat",
+        "tags": [
+          "large",
+          "regenerable"
+        ],
+        "risk": "low",
+        "evidenceIds": [
+          "sample.chat.cache.v1"
+        ],
+        "lists": [
+          "topAllocated",
+          "topLogical"
+        ],
+        "linkCount": 1,
+        "observedPaths": [
+          "C:\\Users\\Alice\\AppData\\Local\\SampleVendor\\SampleChat\\Cache\\media_cache.dat"
+        ]
+      },
+      {
+        "id": "f4",
+        "objectKey": "00000000A1B2C3D4:0004",
+        "path": "C:\\Users\\Alice\\VirtualMachines\\dev_sparse.vhdx",
+        "name": "dev_sparse.vhdx",
+        "extension": ".vhdx",
+        "directoryId": "d3",
+        "allocatedBytes": "134217728",
+        "logicalBytes": "68719476736",
+        "allocationSource": "GetCompressedFileSizeW",
+        "category": "06",
+        "productKey": null,
+        "tags": [
+          "sparse"
+        ],
+        "risk": "high",
+        "evidenceIds": [],
+        "lists": [
+          "topLogical"
+        ],
+        "linkCount": 1,
+        "observedPaths": [
+          "C:\\Users\\Alice\\VirtualMachines\\dev_sparse.vhdx"
+        ]
+      }
+    ],
+    "residuals": [
+      {
+        "id": "res17",
+        "productKey": "sample.chat",
+        "productName": "示例聊天应用",
+        "version": "2.0",
+        "userScope": "currentUser",
+        "directoryId": "d17",
+        "directoryPath": "C:\\Users\\Alice\\Documents\\SampleChatData_v2",
+        "allocatedBytes": "2147483648",
+        "status": "high",
+        "risk": "high",
+        "category": "05",
+        "support": [
+          "exactUninstallSucceeded",
+          "dedicatedVersionPath",
+          "inventoryAndActivityChecksClear"
+        ],
+        "against": [],
+        "missing": [],
+        "ruleId": "residual.high.v1",
+        "retainNotice": "包含旧版聊天数据库，虽符合高置信卸载特征，但严禁直接删除，须先确认备份。"
+      },
+      {
+        "id": "res_xss",
+        "productKey": "conflict.app",
+        "productName": "BadApp\"</script><img src=x onerror=alert(1)>",
+        "version": "1.0",
+        "userScope": "currentUser",
+        "directoryId": "d3",
+        "directoryPath": "C:\\Users\\Alice\\AppData\\Local\\BadApp<script>alert(1)</script>",
+        "allocatedBytes": "536870912",
+        "status": "insufficient",
+        "risk": "unknown",
+        "category": "12",
+        "support": [],
+        "against": [
+          "attributionConflict"
+        ],
+        "missing": [
+          "installRootAccessDenied"
+        ],
+        "ruleId": "residual.insufficient.v1",
+        "retainNotice": "证据冲突且原安装根拒绝访问，不得判定为可清理残留。"
+      }
+    ],
+    "recommendations": [
+      {
+        "id": "r01",
+        "title": "检查示例聊天应用可再生缓存",
+        "scopeRef": "C:\\Users\\Alice\\AppData\\Local\\SampleVendor\\SampleChat\\Cache",
+        "directoryId": "d3",
+        "productKey": "sample.chat",
+        "risk": "low",
+        "candidateBytes": "3221225472",
+        "upperBoundBytes": "3221225472",
+        "evidence": [
+          "sample.chat.cache.v1",
+          "regenerable"
+        ],
+        "impact": "离线图片或历史缓存需重新加载",
+        "uncertainty": "应用后续使用会重新生成缓存，实际释放量以复扫为准",
+        "manualStep": "在示例聊天应用 -> 设置 -> 存储空间管理中手动清理缓存",
+        "objectKeys": [
+          "00000000A1B2C3D4:0003"
+        ]
+      },
+      {
+        "id": "r17",
+        "title": "核查已卸载旧版示例聊天应用遗留数据库",
+        "scopeRef": "C:\\Users\\Alice\\Documents\\SampleChatData_v2",
+        "directoryId": "d17",
+        "productKey": "sample.chat",
+        "risk": "high",
+        "candidateBytes": "2147483648",
+        "upperBoundBytes": null,
+        "evidence": [
+          "chatDatabase",
+          "userContent",
+          "exactUninstallSucceeded"
+        ],
+        "impact": "直接删除可能导致本地聊天记录永久丢失",
+        "uncertainty": "无法判断用户是否仍需查阅旧版聊天记录",
+        "manualStep": "确认记录是否仍需保留，并先验证备份能否正常恢复后再决定",
+        "objectKeys": [
+          "00000000A1B2C3D4:0017"
+        ]
+      }
+    ],
+    "recommendationSummary": {
+      "unionDedupAvailable": true,
+      "lowRiskUpperBoundBytes": "3221225472",
+      "allEstimableUpperBoundBytes": "3221225472",
+      "disabledReason": null
+    },
+    "issuesSummary": [
+      {
+        "stage": "enumerate",
+        "reason": "reparsePointSkipped",
+        "errorCode": null,
+        "count": 18,
+        "truncated": false,
+        "samples": [
+          {
+            "path": "C:\\Documents and Settings",
+            "message": "跳过目录联接点"
+          }
+        ]
+      },
+      {
+        "stage": "metadata",
+        "reason": "unmeasurable",
+        "errorCode": 5,
+        "count": 6,
+        "truncated": false,
+        "samples": [
+          {
+            "path": "C:\\Windows\\System32\\config\\SAM",
+            "message": "无法获取文件分配量"
+          }
+        ]
+      }
+    ]
+  },
+  "issues": [
+    {
+      "stage": "enumerate",
+      "reason": "reparsePointSkipped",
+      "errorCode": null,
+      "count": 18,
+      "truncated": false,
+      "samples": [
+        {
+          "path": "C:\\Documents and Settings",
+          "message": "跳过目录联接点"
+        }
+      ]
+    },
+    {
+      "stage": "metadata",
+      "reason": "unmeasurable",
+      "errorCode": 5,
+      "count": 6,
+      "truncated": false,
+      "samples": [
+        {
+          "path": "C:\\Windows\\System32\\config\\SAM",
+          "message": "无法获取文件分配量"
+        }
+      ]
+    }
+  ]
+}

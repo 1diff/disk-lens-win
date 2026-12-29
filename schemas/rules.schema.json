@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://windisklens.local/schemas/rules.schema.json",
+  "title": "WinDiskLens Declarative Rules v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "ruleVersion", "rules"],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "ruleVersion": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "categories": {
+      "type": "array",
+      "minItems": 12,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "name", "boundary", "defaultRisk"],
+        "properties": {
+          "code": { "type": "string", "enum": ["01","02","03","04","05","06","07","08","09","10","11","12"] },
+          "name": { "type": "string", "minLength": 1 },
+          "boundary": { "type": "string", "minLength": 1 },
+          "defaultRisk": { "type": "string", "enum": ["low", "medium", "high", "protected", "unknown"] }
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ruleId",
+          "version",
+          "root",
+          "segments",
+          "match",
+          "category",
+          "riskFloor",
+          "evidence"
+        ],
+        "properties": {
+          "ruleId": { "type": "string", "pattern": "^[a-z0-9._-]+$" },
+          "version": { "type": "integer", "minimum": 1 },
+          "productKey": { "type": ["string", "null"] },
+          "productName": { "type": ["string", "null"] },
+          "supportedVersions": { "type": "array", "items": { "type": "string" } },
+          "root": {
+            "type": "string",
+            "enum": [
+              "SystemDrive",
+              "Windows",
+              "ProgramFiles",
+              "ProgramFilesX86",
+              "ProgramData",
+              "LocalAppData",
+              "LocalLowAppData",
+              "RoamingAppData",
+              "UserProfile",
+              "KnownDocuments",
+              "KnownDownloads",
+              "KnownDesktop",
+              "KnownPictures",
+              "KnownVideos",
+              "Temp",
+              "RecycleBin"
+            ]
+          },
+          "segments": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "not": { "pattern": "(\\.\\.|[*?<>|:\"])" }
+            }
+          },
+          "match": { "type": "string", "enum": ["exact", "subtree", "prefixSegment"] },
+          "category": {
+            "type": "string",
+            "enum": ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"]
+          },
+          "riskFloor": {
+            "type": "string",
+            "enum": ["low", "medium", "high", "protected", "unknown"]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "large",
+                "oldModified",
+                "shared",
+                "cloud",
+                "protected",
+                "suspectedResidual",
+                "regenerable",
+                "sparse",
+                "compressed",
+                "userContent"
+              ]
+            }
+          },
+          "requires": { "type": "array", "items": { "type": "string" } },
+          "excludeTags": { "type": "array", "items": { "type": "string" } },
+          "adviceKey": { "type": "string" },
+          "evidence": { "type": "string", "minLength": 1 },
+          "counterExamples": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

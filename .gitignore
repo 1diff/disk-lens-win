@@ -1,0 +1,34 @@
+# Build artifacts & offline release bundles (rebuild via: python3 tests/verify_spec.py --package)
+dist/
+out/
+tmp/
+*.tmp
+.compile-*
+
+# PowerShell / .NET
+bin/
+obj/
+*.pdb
+
+# Real scan outputs (contain personal file paths & installed software — never commit)
+Runs/
+
+# Local environment & secrets
+.env
+.env.*
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Windows / macOS / editor clutter
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+.vscode/
+.idea/
+*.log
+*.bak
+*.swp

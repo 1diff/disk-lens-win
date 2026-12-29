@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+  <title>WinDiskLens — C 盘空间分析报告</title>
+  <style>
+/*__WINDISKLENS_CSS__*/
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="报告导航">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="2" y="4" width="24" height="20" rx="5" stroke="currentColor" stroke-width="2"/>
+            <path d="M2 16.5H26" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="20.5" cy="20.2" r="1.4" fill="currentColor"/>
+            <rect x="6" y="8.5" width="9" height="4" rx="2" fill="currentColor" opacity="0.85"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">WinDiskLens</div>
+          <div class="brand-sub">只读空间诊断</div>
+        </div>
+      </div>
+
+      <div id="demo-badge-slot"></div>
+
+      <nav class="nav-list" id="nav-list" role="tablist" aria-orientation="vertical"></nav>
+
+      <div class="sidebar-footer">
+        <div class="readonly-pill">仅分析 · 零修改</div>
+        <p class="unit-note">单位采用二进制标准：1 MiB = 1,048,576 字节，1 GiB = 1,073,741,824 字节。悬停任意容量数值可查看原始字节。</p>
+      </div>
+    </aside>
+
+    <main class="main-stage">
+      <header class="topbar" id="topbar"></header>
+      <div id="global-alerts" class="alerts-stack"></div>
+      <section id="view-root" class="view-root" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script id="windisklens-payload" type="text/plain">__WINDISKLENS_REPORT_B64__</script>
+  <script>
+/*__WINDISKLENS_JS__*/
+  </script>
+</body>
+</html>

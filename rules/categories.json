@@ -1,0 +1,272 @@
+{
+  "schemaVersion": "1.0.0",
+  "ruleVersion": "2026.12.29.1",
+  "categories": [
+    {
+      "code": "01",
+      "name": "操作系统",
+      "boundary": "仅说明，禁止直接删除系统组件、驱动或安装维护存储",
+      "defaultRisk": "protected"
+    },
+    {
+      "code": "02",
+      "name": "系统特殊文件",
+      "boundary": "说明功能及 Windows 系统设置入口，不建议直接删文件",
+      "defaultRisk": "protected"
+    },
+    {
+      "code": "03",
+      "name": "系统备份与恢复",
+      "boundary": "提醒删除将失去系统回退或恢复能力，应走 Windows 存储设置",
+      "defaultRisk": "high"
+    },
+    {
+      "code": "04",
+      "name": "应用主体",
+      "boundary": "由 Windows 已安装应用管理界面维护，不建议直接删安装目录",
+      "defaultRisk": "high"
+    },
+    {
+      "code": "05",
+      "name": "应用数据",
+      "boundary": "按高价值数据保护，包含聊天、账户、存档、数据库与配置",
+      "defaultRisk": "high"
+    },
+    {
+      "code": "06",
+      "name": "个人文件",
+      "boundary": "由用户手动复核价值，扩展名不决定文件是否有用",
+      "defaultRisk": "high"
+    },
+    {
+      "code": "07",
+      "name": "应用缓存",
+      "boundary": "需先确认离线用途，并优先通过应用内置清理入口处理",
+      "defaultRisk": "low"
+    },
+    {
+      "code": "08",
+      "name": "临时文件",
+      "boundary": "需进一步筛选，安装中或用途不明确时保持待确认",
+      "defaultRisk": "low"
+    },
+    {
+      "code": "09",
+      "name": "日志与错误报告",
+      "boundary": "可能包含排障价值，清理前先确认近期无故障排查需求",
+      "defaultRisk": "medium"
+    },
+    {
+      "code": "10",
+      "name": "疑似卸载遗留的其他文件",
+      "boundary": "仅供人工复核，不等于可直接删除",
+      "defaultRisk": "medium"
+    },
+    {
+      "code": "11",
+      "name": "回收站",
+      "boundary": "提醒清空将彻底失去原位置恢复入口",
+      "defaultRisk": "medium"
+    },
+    {
+      "code": "12",
+      "name": "未知用途",
+      "boundary": "已计量但无明确用途或证据冲突，不给删除建议",
+      "defaultRisk": "unknown"
+    }
+  ],
+  "rules": [
+    {
+      "ruleId": "generic.windows.temp.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "Windows",
+      "segments": ["Temp"],
+      "match": "subtree",
+      "category": "08",
+      "riskFloor": "medium",
+      "tags": [],
+      "excludeTags": ["protected", "shared", "cloud", "userContent"],
+      "adviceKey": "windows_storage_temp",
+      "evidence": "Windows 系统临时目录（安装中或被占用文件需人工筛选，不自动计入低风险上限）",
+      "counterExamples": ["C:\\Windows\\TempOther"]
+    },
+    {
+      "ruleId": "generic.user.temp.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "LocalAppData",
+      "segments": ["Temp"],
+      "match": "subtree",
+      "category": "08",
+      "riskFloor": "medium",
+      "tags": [],
+      "excludeTags": ["protected", "shared", "cloud", "userContent"],
+      "adviceKey": "windows_storage_temp",
+      "evidence": "当前用户本地临时目录（需进一步筛选，防止误计正在运行的安装/解压临时数据）",
+      "counterExamples": ["C:\\Users\\Alice\\AppData\\Local\\Templates"]
+    },
+    {
+      "ruleId": "generic.crashdumps.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "LocalAppData",
+      "segments": ["CrashDumps"],
+      "match": "subtree",
+      "category": "09",
+      "riskFloor": "medium",
+      "tags": [],
+      "excludeTags": ["protected", "shared"],
+      "adviceKey": "review_logs",
+      "evidence": "Windows 用户态崩溃转储目录",
+      "counterExamples": []
+    },
+    {
+      "ruleId": "generic.wer.reportqueue.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "ProgramData",
+      "segments": ["Microsoft", "Windows", "WER"],
+      "match": "subtree",
+      "category": "09",
+      "riskFloor": "medium",
+      "tags": [],
+      "excludeTags": ["protected", "shared"],
+      "adviceKey": "windows_storage_temp",
+      "evidence": "Windows 错误报告（WER）标准存储路径",
+      "counterExamples": []
+    },
+    {
+      "ruleId": "generic.windows.logs.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "Windows",
+      "segments": ["Logs"],
+      "match": "subtree",
+      "category": "09",
+      "riskFloor": "medium",
+      "tags": [],
+      "excludeTags": ["protected", "shared"],
+      "adviceKey": "review_logs",
+      "evidence": "Windows 系统维护日志目录",
+      "counterExamples": []
+    },
+    {
+      "ruleId": "generic.recycle.bin.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "SystemDrive",
+      "segments": ["$Recycle.Bin"],
+      "match": "subtree",
+      "category": "11",
+      "riskFloor": "medium",
+      "tags": [],
+      "excludeTags": ["protected", "shared"],
+      "adviceKey": "review_recycle_bin",
+      "evidence": "NTFS 卷级回收站目录",
+      "counterExamples": []
+    },
+    {
+      "ruleId": "generic.windows.old.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "SystemDrive",
+      "segments": ["Windows.old"],
+      "match": "subtree",
+      "category": "03",
+      "riskFloor": "high",
+      "tags": [],
+      "excludeTags": ["protected", "shared"],
+      "adviceKey": "windows_old_backup",
+      "evidence": "Windows 升级后保留的旧系统回退目录",
+      "counterExamples": []
+    },
+    {
+      "ruleId": "generic.personal.documents.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "KnownDocuments",
+      "segments": ["."],
+      "match": "subtree",
+      "category": "06",
+      "riskFloor": "high",
+      "tags": ["userContent"],
+      "excludeTags": [],
+      "adviceKey": "review_personal_files",
+      "evidence": "Windows Known Folder: Documents",
+      "counterExamples": []
+    },
+    {
+      "ruleId": "generic.personal.downloads.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "KnownDownloads",
+      "segments": ["."],
+      "match": "subtree",
+      "category": "06",
+      "riskFloor": "high",
+      "tags": ["userContent"],
+      "excludeTags": [],
+      "adviceKey": "review_personal_files",
+      "evidence": "Windows Known Folder: Downloads",
+      "counterExamples": []
+    },
+    {
+      "ruleId": "generic.personal.desktop.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "KnownDesktop",
+      "segments": ["."],
+      "match": "subtree",
+      "category": "06",
+      "riskFloor": "high",
+      "tags": ["userContent"],
+      "excludeTags": [],
+      "adviceKey": "review_personal_files",
+      "evidence": "Windows Known Folder: Desktop",
+      "counterExamples": []
+    },
+    {
+      "ruleId": "generic.personal.pictures.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "KnownPictures",
+      "segments": ["."],
+      "match": "subtree",
+      "category": "06",
+      "riskFloor": "high",
+      "tags": ["userContent"],
+      "excludeTags": [],
+      "adviceKey": "review_personal_files",
+      "evidence": "Windows Known Folder: Pictures",
+      "counterExamples": []
+    },
+    {
+      "ruleId": "generic.personal.videos.v1",
+      "version": 1,
+      "productKey": null,
+      "productName": null,
+      "root": "KnownVideos",
+      "segments": ["."],
+      "match": "subtree",
+      "category": "06",
+      "riskFloor": "high",
+      "tags": ["userContent"],
+      "excludeTags": [],
+      "adviceKey": "review_personal_files",
+      "evidence": "Windows Known Folder: Videos",
+      "counterExamples": []
+    }
+  ]
+}
