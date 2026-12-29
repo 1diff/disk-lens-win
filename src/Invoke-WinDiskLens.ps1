@@ -130,8 +130,13 @@ function Load-WinDiskLensCore {
     if (-not ('WinDiskLens.Core.SpaceLedger' -as [type])) {
         $origTemp = $env:TEMP
         $origTmp = $env:TMP
+        $createdBySelf = $false
         try {
-            New-Item -ItemType Directory -Path $TempCompileDir -Force | Out-Null
+            if (Test-Path -LiteralPath $TempCompileDir) {
+                throw "临时编译目录已存在，拒绝复用: $TempCompileDir"
+            }
+            [void][System.IO.Directory]::CreateDirectory($TempCompileDir)
+            $createdBySelf = $true
             $env:TEMP = $TempCompileDir
             $env:TMP = $TempCompileDir
 
@@ -149,7 +154,16 @@ function Load-WinDiskLensCore {
         } finally {
             $env:TEMP = $origTemp
             $env:TMP = $origTmp
-            Remove-Item -LiteralPath $TempCompileDir -Recurse -Force -ErrorAction SilentlyContinue
+            if ($createdBySelf -and (Test-Path -LiteralPath $TempCompileDir)) {
+                try {
+                    $attrs = [System.IO.File]::GetAttributes($TempCompileDir)
+                    if (($attrs -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 -and [System.IO.Directory]::GetFileSystemEntries($TempCompileDir).Length -eq 0) {
+                        [System.IO.Directory]::Delete($TempCompileDir, $false)
+                    }
+                } catch {
+                    # Never delete files proactively; only remove the directory if empty.
+                }
+            }
         }
     }
 }
@@ -347,11 +361,11 @@ Write-Host '[2/5] 采集软件清单、服务、启动项、计划任务与活�
 $invBundle = Get-WinDiskLensSoftwareInventory -IsElevated:$isElevated
 
 Write-Host '[3/5] 扫描目录元数据（仅元数据，按 Ctrl+C 可安全取消并保留部分结果）...' -ForegroundColor Cyan
-$ledger = New-Object WinDiskLens.Core.SpaceLedger($targetRoot, [string]$volStart.volumeSerial)
-$enumerator = New-Object WinDiskLens.Core.WindowsFileEnumerator
-$metadata = New-Object WinDiskLens.Core.WindowsFileMetadata
 $budget = New-Object WinDiskLens.Core.ScanBudget
 $budget.WorkerCount = $Workers
+$ledger = New-Object WinDiskLens.Core.SpaceLedger($targetRoot, [string]$volStart.volumeSerial, [int]$budget.MaxIssuesSampled)
+$enumerator = New-Object WinDiskLens.Core.WindowsFileEnumerator
+$metadata = New-Object WinDiskLens.Core.WindowsFileMetadata
 $walker = New-Object WinDiskLens.Core.DirectoryWalker($enumerator, $metadata, $budget)
 
 $cts = New-Object System.Threading.CancellationTokenSource
@@ -490,8 +504,8 @@ foreach ($d in $ledger.Directories) {
     $dirIdByPath[$d.Path] = $d.Id
 }
 
-$topAlloc = @($ledger.Objects | Sort-Object -Property @{Expression={$_.AllocatedBytes};Descending=$true}, @{Expression={$_.PrimaryPath};Ascending=$true} | Select-Object -First 100)
-$topLogical = @($ledger.Objects | Where-Object { $null -ne $_.LogicalBytes } | Sort-Object -Property @{Expression={[int64]$_.LogicalBytes};Descending=$true}, @{Expression={$_.PrimaryPath};Ascending=$true} | Select-Object -First 100)
+$topAlloc = @($ledger.GetTopAllocatedFiles([int]$budget.TopAllocatedLimit))
+$topLogical = @($ledger.GetTopLogicalFiles([int]$budget.TopLogicalLimit))
 
 $mergedFiles = [ordered]@{}
 foreach ($f in $topAlloc) {
@@ -542,8 +556,42 @@ foreach ($entry in $mergedFiles.Values) {
     $fid++
 }
 
+# Pre-export memory check and bounded directory tree export to prevent OOM during JSON/Base64 serialization.
+$maxExportDirs = 3000
+$exportMemoryPressure = $false
+try {
+    $curWorkingSet = [System.Diagnostics.Process]::GetCurrentProcess().WorkingSet64
+    if ($budget.MaxWorkingSetBytes -gt 0 -and $curWorkingSet -gt [int64]($budget.MaxWorkingSetBytes * 0.8)) {
+        $maxExportDirs = 500
+        $exportMemoryPressure = $true
+        [System.GC]::Collect()
+    }
+} catch {
+    $exportMemoryPressure = $false
+}
+
+$requiredDirIds = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+foreach ($fo in $filesOut) { if (-not [string]::IsNullOrEmpty($fo.directoryId)) { [void]$requiredDirIds.Add([string]$fo.directoryId) } }
+foreach ($rv in $residualList) { if (-not [string]::IsNullOrEmpty($rv.DirectoryId)) { [void]$requiredDirIds.Add([string]$rv.DirectoryId) } }
+foreach ($rc in $recList) { if (-not [string]::IsNullOrEmpty($rc.DirectoryId)) { [void]$requiredDirIds.Add([string]$rc.DirectoryId) } }
+
+[bool]$dirsTruncated = $false
+$exportDirs = $ledger.GetExportDirectories($maxExportDirs, $requiredDirIds, [ref]$dirsTruncated)
+if ($dirsTruncated -or $exportMemoryPressure) {
+    $ledger.BudgetTruncated = $true
+    if ($exportMemoryPressure) {
+        $ledger.TruncationNotes.Add("导出阶段进程内存接近 512 MiB 上限，已自动降级为最多导出 $maxExportDirs 个核心目录")
+    } elseif ($dirsTruncated) {
+        $ledger.TruncationNotes.Add("目录总数超过导出上限（$maxExportDirs），已按占用优先保留核心目录与完整祖先链")
+    }
+    if ($finalStatus -ne 'cancelled') {
+        $finalStatus = 'partial'
+        $exitCode = 2
+    }
+}
+
 $dirNodes = New-Object System.Collections.Generic.List[object]
-foreach ($d in $ledger.Directories) {
+foreach ($d in $exportDirs) {
     [string[]]$tids = @()
     if ($dirTopFileIds.ContainsKey($d.Id)) {
         $tids = [string[]]$dirTopFileIds[$d.Id].ToArray()
@@ -583,6 +631,10 @@ $sysFacts = Get-WinDiskLensSystemFacts -Reconciliation $reconcile -Categories $c
 
 $appOut = @()
 foreach ($a in $apps) {
+    $appPaths = @($a.Paths)
+    if ($appPaths.Count -gt 50) { $appPaths = @($appPaths[0..49]) }
+    $appEvidence = @($a.Evidence)
+    if ($appEvidence.Count -gt 50) { $appEvidence = @($appEvidence[0..49]) }
     $appOut += [ordered]@{
         productKey      = $a.ProductKey
         name            = $a.Name
@@ -594,14 +646,16 @@ foreach ($a in $apps) {
         logBytes        = $a.LogBytes.ToString()
         otherBytes      = $a.OtherBytes.ToString()
         totalBytes      = $a.TotalBytes.ToString()
-        evidence        = @($a.Evidence)
-        paths           = @($a.Paths)
+        evidence        = $appEvidence
+        paths           = $appPaths
         isSpecialBucket = [bool]$a.IsSpecialBucket
     }
 }
 
 $residualsOut = @()
+$residualCount = 0
 foreach ($rv in $residualList) {
+    if ($residualCount -ge 200) { break }
     $residualsOut += [ordered]@{
         id             = $rv.Id
         productKey     = $rv.ProductKey
@@ -620,10 +674,15 @@ foreach ($rv in $residualList) {
         ruleId         = $rv.RuleId
         retainNotice   = $rv.RetainNotice
     }
+    $residualCount++
 }
 
 $recsOut = @()
+$recCount = 0
 foreach ($rc in $recList) {
+    if ($recCount -ge 200) { break }
+    $objKeys = @($rc.ObjectKeys)
+    if ($objKeys.Count -gt 200) { $objKeys = @($objKeys[0..199]) }
     $recsOut += [ordered]@{
         id              = $rc.Id
         title           = $rc.Title
@@ -637,41 +696,24 @@ foreach ($rc in $recList) {
         impact          = $rc.Impact
         uncertainty     = $rc.Uncertainty
         manualStep      = $rc.ManualStep
-        objectKeys      = @($rc.ObjectKeys)
+        objectKeys      = $objKeys
     }
+    $recCount++
 }
 
-$issueGroups = @{}
-foreach ($iss in $ledger.Issues) {
-    $codeStr = if ($null -eq $iss.ErrorCode) { '' } else { [string]$iss.ErrorCode }
-    $gk = "$($iss.Stage)|$($iss.Reason)|$codeStr"
-    if (-not $issueGroups.ContainsKey($gk)) {
-        $issueGroups[$gk] = [ordered]@{
-            stage     = $iss.Stage
-            reason    = $iss.Reason
-            errorCode = $iss.ErrorCode
-            count     = 0
-            truncated = $false
-            samples   = (New-Object System.Collections.Generic.List[object])
-        }
-    }
-    $g = $issueGroups[$gk]
-    $g.count++
-    if ($g.samples.Count -lt 5) {
-        $g.samples.Add([ordered]@{ path = $iss.Path; message = $iss.Message })
-    } else {
-        $g.truncated = $true
-    }
-}
 $issuesSummaryOut = @()
-foreach ($g in $issueGroups.Values) {
+foreach ($g in $ledger.GetIssueGroups()) {
+    $sList = New-Object System.Collections.Generic.List[object]
+    foreach ($s in $g.Samples) {
+        $sList.Add([ordered]@{ path = $s.Path; message = $s.Message })
+    }
     $issuesSummaryOut += [ordered]@{
-        stage     = $g.stage
-        reason    = $g.reason
-        errorCode = $g.errorCode
-        count     = $g.count
-        truncated = $g.truncated
-        samples   = $g.samples.ToArray()
+        stage     = $g.Stage
+        reason    = $g.Reason
+        errorCode = $g.ErrorCode
+        count     = [int]$g.Count
+        truncated = [bool]$g.Truncated
+        samples   = $sList.ToArray()
     }
 }
 
@@ -725,7 +767,7 @@ $reportObj = [ordered]@{
         directoriesScanned  = [int]$ledger.DirectoriesScanned
         skippedDirectories  = [int]$ledger.SkippedDirectories
         unmeasurableObjects = [int]$ledger.UnmeasurableCount
-        issueCount          = [int]$ledger.Issues.Count
+        issueCount          = [int]$ledger.TotalIssueCount
         truncated           = [bool]$ledger.BudgetTruncated
         truncationNotes     = @($ledger.TruncationNotes)
         exportLimits        = [ordered]@{

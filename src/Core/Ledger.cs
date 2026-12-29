@@ -45,25 +45,36 @@ namespace WinDiskLens.Core
         private readonly HashSet<string> _removedConflictKeys;
         private readonly Dictionary<string, DirectoryNode> _directoriesByPath;
         private readonly List<IssueRecord> _issues;
+        private readonly Dictionary<string, IssueGroupSummary> _issueGroups;
         private readonly List<EnumeratedEntry> _unmeasurableFiles;
         private readonly DirectoryNode _sharedVirtualNode;
+        private readonly int _maxIssuesSampled;
         private int _nextDirId;
 
         public long ScannedPaths { get; private set; }
         public long SkippedDirectories { get; private set; }
         public long UnmeasurableCount { get; private set; }
         public long DirectoriesScanned { get; private set; }
+        public long TotalIssueCount { get; private set; }
+        public bool IssuesTruncated { get; private set; }
         public bool BudgetTruncated { get; set; }
         public List<string> TruncationNotes { get; private set; }
 
         public SpaceLedger(string rootPath, string expectedVolumeSerial)
+            : this(rootPath, expectedVolumeSerial, 2000)
+        {
+        }
+
+        public SpaceLedger(string rootPath, string expectedVolumeSerial, int maxIssuesSampled)
         {
             _rootPath = NormalizeDisplayPath(rootPath);
             _expectedVolumeSerial = expectedVolumeSerial;
+            _maxIssuesSampled = maxIssuesSampled > 0 ? maxIssuesSampled : 2000;
             _objectsByKey = new Dictionary<string, LedgerObject>(StringComparer.OrdinalIgnoreCase);
             _removedConflictKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _directoriesByPath = new Dictionary<string, DirectoryNode>(StringComparer.OrdinalIgnoreCase);
             _issues = new List<IssueRecord>();
+            _issueGroups = new Dictionary<string, IssueGroupSummary>(StringComparer.Ordinal);
             _unmeasurableFiles = new List<EnumeratedEntry>();
             TruncationNotes = new List<string>();
             _nextDirId = 1;
@@ -86,6 +97,11 @@ namespace WinDiskLens.Core
         public ICollection<DirectoryNode> Directories { get { return _directoriesByPath.Values; } }
         public List<IssueRecord> Issues { get { return _issues; } }
         public List<EnumeratedEntry> UnmeasurableFiles { get { return _unmeasurableFiles; } }
+
+        public List<IssueGroupSummary> GetIssueGroups()
+        {
+            return new List<IssueGroupSummary>(_issueGroups.Values);
+        }
 
         public DirectoryNode EnsureDirectory(string displayPath)
         {
@@ -143,16 +159,53 @@ namespace WinDiskLens.Core
             AddIssue("enumerate", reason, errorCode, displayPath, message);
         }
 
+        public void RecordWorkerException(string displayPath, string message)
+        {
+            UnmeasurableCount++;
+            AddIssue("metadata", "workerException", null, displayPath ?? string.Empty, message ?? "工作线程处理异常");
+        }
+
         public void AddIssue(string stage, string reason, int? errorCode, string path, string message)
         {
-            _issues.Add(new IssueRecord
+            TotalIssueCount++;
+            string codeStr = errorCode.HasValue ? errorCode.Value.ToString(CultureInfo.InvariantCulture) : string.Empty;
+            string groupKey = (stage ?? string.Empty) + "|" + (reason ?? string.Empty) + "|" + codeStr;
+            IssueGroupSummary grp;
+            if (!_issueGroups.TryGetValue(groupKey, out grp))
             {
-                Stage = stage,
-                Reason = reason,
-                ErrorCode = errorCode,
-                Path = path,
-                Message = message
-            });
+                grp = new IssueGroupSummary
+                {
+                    Stage = stage,
+                    Reason = reason,
+                    ErrorCode = errorCode
+                };
+                _issueGroups[groupKey] = grp;
+            }
+            grp.Count++;
+            if (grp.Samples.Count < 5)
+            {
+                grp.Samples.Add(new IssueSample { Path = path, Message = message });
+            }
+            else
+            {
+                grp.Truncated = true;
+            }
+
+            if (_issues.Count < _maxIssuesSampled)
+            {
+                _issues.Add(new IssueRecord
+                {
+                    Stage = stage,
+                    Reason = reason,
+                    ErrorCode = errorCode,
+                    Path = path,
+                    Message = message
+                });
+            }
+            else
+            {
+                IssuesTruncated = true;
+            }
         }
 
         public void RecordFile(EnumeratedEntry entry, FileMetadataResult meta)
@@ -165,7 +218,10 @@ namespace WinDiskLens.Core
             if (meta == null || !meta.Success || string.IsNullOrEmpty(meta.VolumeSerial) || string.IsNullOrEmpty(meta.FileId) || !meta.AllocatedBytes.HasValue)
             {
                 UnmeasurableCount++;
-                _unmeasurableFiles.Add(entry);
+                if (_unmeasurableFiles.Count < _maxIssuesSampled)
+                {
+                    _unmeasurableFiles.Add(entry);
+                }
                 parentDir.ErrorCount++;
                 if (meta != null && meta.ErrorReason == "accessDenied")
                 {
@@ -428,6 +484,242 @@ namespace WinDiskLens.Core
             dict["gte500MiB"] = b500;
             dict["gte1GiB"] = b1g;
             return dict;
+        }
+
+        public List<LedgerObject> GetTopAllocatedFiles(int limit)
+        {
+            List<LedgerObject> top = new List<LedgerObject>();
+            if (limit <= 0) return top;
+
+            foreach (LedgerObject obj in _objectsByKey.Values)
+            {
+                if (top.Count == limit)
+                {
+                    LedgerObject tail = top[limit - 1];
+                    if (CompareAllocatedDesc(obj, tail) >= 0)
+                    {
+                        continue;
+                    }
+                }
+                InsertBounded(top, obj, limit, CompareAllocatedDesc);
+            }
+            return top;
+        }
+
+        public List<LedgerObject> GetTopLogicalFiles(int limit)
+        {
+            List<LedgerObject> top = new List<LedgerObject>();
+            if (limit <= 0) return top;
+
+            foreach (LedgerObject obj in _objectsByKey.Values)
+            {
+                if (!obj.LogicalBytes.HasValue)
+                {
+                    continue;
+                }
+                if (top.Count == limit)
+                {
+                    LedgerObject tail = top[limit - 1];
+                    if (CompareLogicalDesc(obj, tail) >= 0)
+                    {
+                        continue;
+                    }
+                }
+                InsertBounded(top, obj, limit, CompareLogicalDesc);
+            }
+            return top;
+        }
+
+        private static int CompareAllocatedDesc(LedgerObject a, LedgerObject b)
+        {
+            int cmp = b.AllocatedBytes.CompareTo(a.AllocatedBytes);
+            if (cmp != 0) return cmp;
+            return StringComparer.OrdinalIgnoreCase.Compare(a.PrimaryPath, b.PrimaryPath);
+        }
+
+        private static int CompareLogicalDesc(LedgerObject a, LedgerObject b)
+        {
+            long av = a.LogicalBytes.HasValue ? a.LogicalBytes.Value : -1L;
+            long bv = b.LogicalBytes.HasValue ? b.LogicalBytes.Value : -1L;
+            int cmp = bv.CompareTo(av);
+            if (cmp != 0) return cmp;
+            return StringComparer.OrdinalIgnoreCase.Compare(a.PrimaryPath, b.PrimaryPath);
+        }
+
+        private static void InsertBounded(List<LedgerObject> list, LedgerObject item, int limit, Comparison<LedgerObject> comparison)
+        {
+            int pos = list.Count;
+            while (pos > 0 && comparison(item, list[pos - 1]) < 0)
+            {
+                pos--;
+            }
+            if (pos < limit)
+            {
+                list.Insert(pos, item);
+                if (list.Count > limit)
+                {
+                    list.RemoveAt(limit);
+                }
+            }
+        }
+
+        public List<DirectoryNode> GetExportDirectories(int maxDirectories, IEnumerable<string> requiredDirectoryIds, out bool truncated)
+        {
+            truncated = false;
+            if (maxDirectories <= 0 || _directoriesByPath.Count <= maxDirectories)
+            {
+                return new List<DirectoryNode>(_directoriesByPath.Values);
+            }
+
+            truncated = true;
+            Dictionary<string, DirectoryNode> byId = new Dictionary<string, DirectoryNode>(StringComparer.Ordinal);
+            foreach (DirectoryNode node in _directoriesByPath.Values)
+            {
+                byId[node.Id] = node;
+            }
+
+            Dictionary<string, DirectoryNode> selected = new Dictionary<string, DirectoryNode>(StringComparer.Ordinal);
+            Func<DirectoryNode, bool> tryAddWithAncestors = delegate(DirectoryNode startNode)
+            {
+                List<DirectoryNode> chain = new List<DirectoryNode>();
+                DirectoryNode cur = startNode;
+                while (cur != null && !selected.ContainsKey(cur.Id))
+                {
+                    chain.Add(cur);
+                    if (string.IsNullOrEmpty(cur.ParentId))
+                    {
+                        break;
+                    }
+                    DirectoryNode parentNode;
+                    if (!byId.TryGetValue(cur.ParentId, out parentNode))
+                    {
+                        break;
+                    }
+                    cur = parentNode;
+                }
+                if (selected.Count + chain.Count > maxDirectories)
+                {
+                    return false;
+                }
+                for (int i = 0; i < chain.Count; i++)
+                {
+                    selected[chain[i].Id] = chain[i];
+                }
+                return true;
+            };
+
+            // 1. Always retain root directory (depth 0).
+            foreach (DirectoryNode node in _directoriesByPath.Values)
+            {
+                if (node.Depth == 0)
+                {
+                    tryAddWithAncestors(node);
+                    break;
+                }
+            }
+
+            // 2. Retain directories referenced by exported files, residuals, or recommendations (largest first, hard-capped).
+            if (requiredDirectoryIds != null && selected.Count < maxDirectories)
+            {
+                List<DirectoryNode> reqNodes = new List<DirectoryNode>();
+                HashSet<string> seenReq = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string reqId in requiredDirectoryIds)
+                {
+                    if (string.IsNullOrEmpty(reqId) || !seenReq.Add(reqId)) continue;
+                    DirectoryNode reqNode;
+                    if (byId.TryGetValue(reqId, out reqNode))
+                    {
+                        reqNodes.Add(reqNode);
+                    }
+                }
+                reqNodes.Sort(CompareDirectorySizeDesc);
+                for (int i = 0; i < reqNodes.Count && selected.Count < maxDirectories; i++)
+                {
+                    tryAddWithAncestors(reqNodes[i]);
+                }
+            }
+
+            // 3. Retain top depth-1 directories by size within remaining budget.
+            if (selected.Count < maxDirectories)
+            {
+                int depth1Budget = maxDirectories - selected.Count;
+                List<DirectoryNode> depth1Nodes = new List<DirectoryNode>();
+                foreach (DirectoryNode node in _directoriesByPath.Values)
+                {
+                    if (node.Depth != 1 || selected.ContainsKey(node.Id))
+                    {
+                        continue;
+                    }
+                    if (depth1Nodes.Count == depth1Budget && CompareDirectorySizeDesc(node, depth1Nodes[depth1Budget - 1]) >= 0)
+                    {
+                        continue;
+                    }
+                    int pos = depth1Nodes.Count;
+                    while (pos > 0 && CompareDirectorySizeDesc(node, depth1Nodes[pos - 1]) < 0)
+                    {
+                        pos--;
+                    }
+                    if (pos < depth1Budget)
+                    {
+                        depth1Nodes.Insert(pos, node);
+                        if (depth1Nodes.Count > depth1Budget)
+                        {
+                            depth1Nodes.RemoveAt(depth1Budget);
+                        }
+                    }
+                }
+                for (int i = 0; i < depth1Nodes.Count && selected.Count < maxDirectories; i++)
+                {
+                    tryAddWithAncestors(depth1Nodes[i]);
+                }
+            }
+
+            // 4. Fill remaining slots with largest directories + their ancestor chains, strictly capped at maxDirectories.
+            int remaining = maxDirectories - selected.Count;
+            if (remaining > 0)
+            {
+                List<DirectoryNode> topCandidates = new List<DirectoryNode>();
+                foreach (DirectoryNode node in _directoriesByPath.Values)
+                {
+                    if (selected.ContainsKey(node.Id))
+                    {
+                        continue;
+                    }
+                    if (topCandidates.Count == remaining && CompareDirectorySizeDesc(node, topCandidates[remaining - 1]) >= 0)
+                    {
+                        continue;
+                    }
+                    int pos = topCandidates.Count;
+                    while (pos > 0 && CompareDirectorySizeDesc(node, topCandidates[pos - 1]) < 0)
+                    {
+                        pos--;
+                    }
+                    if (pos < remaining)
+                    {
+                        topCandidates.Insert(pos, node);
+                        if (topCandidates.Count > remaining)
+                        {
+                            topCandidates.RemoveAt(remaining);
+                        }
+                    }
+                }
+
+                for (int i = 0; i < topCandidates.Count && selected.Count < maxDirectories; i++)
+                {
+                    tryAddWithAncestors(topCandidates[i]);
+                }
+            }
+
+            return new List<DirectoryNode>(selected.Values);
+        }
+
+        private static int CompareDirectorySizeDesc(DirectoryNode a, DirectoryNode b)
+        {
+            long sa = a.ExclusiveBytes + a.SharedRefBytes;
+            long sb = b.ExclusiveBytes + b.SharedRefBytes;
+            int cmp = sb.CompareTo(sa);
+            if (cmp != 0) return cmp;
+            return StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path);
         }
 
         public static string NormalizeDisplayPath(string path)

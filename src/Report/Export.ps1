@@ -155,6 +155,10 @@ function Export-WinDiskLensRun {
     Move-Item -LiteralPath $reportTmp -Destination $reportFinal -Force
 
     # 3. Build self-contained offline index.html with Base64-encoded UTF-8 JSON payload.
+    $maxJsonForHtmlBytes = 33554432
+    if ($reportBytes -gt $maxJsonForHtmlBytes) {
+        throw "报告 JSON 体积超出单文件离线 HTML 安全上限 (32 MiB)，已中止嵌入以防内存溢出"
+    }
     $templateHtml = [System.IO.File]::ReadAllText((Join-Path $TemplateDir 'template.html'), $utf8NoBom)
     $styleCss     = [System.IO.File]::ReadAllText((Join-Path $TemplateDir 'style.css'), $utf8NoBom)
     $appJs        = [System.IO.File]::ReadAllText((Join-Path $TemplateDir 'app.js'), $utf8NoBom)

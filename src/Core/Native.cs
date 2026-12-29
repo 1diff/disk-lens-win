@@ -313,12 +313,22 @@ namespace WinDiskLens.Core
         }
     }
 
-    public sealed class WindowsFileEnumerator : IFileEnumerator
+    public sealed class WindowsFileEnumerator : IStreamingFileEnumerator
     {
         public IEnumerable<EnumeratedEntry> EnumerateDirectory(string directoryDisplayPath, string directoryInternalPath, out IssueRecord error)
         {
-            error = null;
             List<EnumeratedEntry> results = new List<EnumeratedEntry>();
+            error = EnumerateDirectoryStreaming(directoryDisplayPath, directoryInternalPath, delegate(EnumeratedEntry entry)
+            {
+                results.Add(entry);
+                return true;
+            });
+            return results;
+        }
+
+        public IssueRecord EnumerateDirectoryStreaming(string directoryDisplayPath, string directoryInternalPath, Func<EnumeratedEntry, bool> onEntry)
+        {
+            IssueRecord error = null;
             string cleanInternal = directoryInternalPath.EndsWith(@"\", StringComparison.Ordinal)
                 ? directoryInternalPath + "*"
                 : directoryInternalPath + @"\*";
@@ -346,9 +356,10 @@ namespace WinDiskLens.Core
                         Message = "枚举目录失败 (Win32=" + err.ToString() + ")"
                     };
                 }
-                return results;
+                return error;
             }
 
+            bool stoppedEarly = false;
             try
             {
                 do
@@ -370,7 +381,7 @@ namespace WinDiskLens.Core
                     DateTime created = findData.ftCreationTime.ToUtcDateTime();
                     DateTime modified = findData.ftLastWriteTime.ToUtcDateTime();
 
-                    results.Add(new EnumeratedEntry
+                    EnumeratedEntry entry = new EnumeratedEntry
                     {
                         DisplayPath = childDisplay,
                         InternalPath = childInternal,
@@ -382,21 +393,30 @@ namespace WinDiskLens.Core
                         LogicalBytesHint = logicalHint,
                         CreatedUtc = created == DateTime.MinValue ? null : created.ToString("o"),
                         ModifiedUtc = modified == DateTime.MinValue ? null : modified.ToString("o")
-                    });
+                    };
+
+                    if (onEntry != null && !onEntry(entry))
+                    {
+                        stoppedEarly = true;
+                        break;
+                    }
                 }
                 while (NativeMethods.FindNextFileW(handle, out findData));
 
-                int endErr = Marshal.GetLastWin32Error();
-                if (endErr != NativeMethods.ERROR_NO_MORE_FILES && endErr != 0)
+                if (!stoppedEarly)
                 {
-                    error = new IssueRecord
+                    int endErr = Marshal.GetLastWin32Error();
+                    if (endErr != NativeMethods.ERROR_NO_MORE_FILES && endErr != 0)
                     {
-                        Stage = "enumerate",
-                        Reason = MapWin32Reason(endErr),
-                        ErrorCode = endErr,
-                        Path = directoryDisplayPath,
-                        Message = "枚举中断 (Win32=" + endErr.ToString() + ")"
-                    };
+                        error = new IssueRecord
+                        {
+                            Stage = "enumerate",
+                            Reason = MapWin32Reason(endErr),
+                            ErrorCode = endErr,
+                            Path = directoryDisplayPath,
+                            Message = "枚举中断 (Win32=" + endErr.ToString() + ")"
+                        };
+                    }
                 }
             }
             finally
@@ -404,7 +424,7 @@ namespace WinDiskLens.Core
                 NativeMethods.FindClose(handle);
             }
 
-            return results;
+            return error;
         }
 
         internal static string MapWin32Reason(int code)

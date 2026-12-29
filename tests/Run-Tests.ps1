@@ -11,11 +11,8 @@ $ErrorActionPreference = 'Stop'
 $TestsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Split-Path -Parent $TestsDir
 $SrcDir = Join-Path $RepoRoot 'src'
-$OutRoot = Join-Path $RepoRoot 'out\ps-tests'
-
-if (Test-Path -LiteralPath $OutRoot) {
-    Remove-Item -LiteralPath $OutRoot -Recurse -Force
-}
+$runTag = (Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + ([Guid]::NewGuid().ToString('N').Substring(0, 6))
+$OutRoot = Join-Path $RepoRoot ("out\ps-tests\" + $runTag)
 New-Item -ItemType Directory -Path $OutRoot -Force | Out-Null
 
 $passed = 0

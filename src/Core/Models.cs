@@ -151,6 +151,32 @@ namespace WinDiskLens.Core
         IEnumerable<EnumeratedEntry> EnumerateDirectory(string directoryDisplayPath, string directoryInternalPath, out IssueRecord error);
     }
 
+    public interface IStreamingFileEnumerator : IFileEnumerator
+    {
+        IssueRecord EnumerateDirectoryStreaming(string directoryDisplayPath, string directoryInternalPath, Func<EnumeratedEntry, bool> onEntry);
+    }
+
+    public sealed class IssueSample
+    {
+        public string Path { get; set; }
+        public string Message { get; set; }
+    }
+
+    public sealed class IssueGroupSummary
+    {
+        public string Stage { get; set; }
+        public string Reason { get; set; }
+        public int? ErrorCode { get; set; }
+        public long Count { get; set; }
+        public bool Truncated { get; set; }
+        public List<IssueSample> Samples { get; set; }
+
+        public IssueGroupSummary()
+        {
+            Samples = new List<IssueSample>();
+        }
+    }
+
     public interface IFileMetadata
     {
         FileMetadataResult Query(EnumeratedEntry entry);
